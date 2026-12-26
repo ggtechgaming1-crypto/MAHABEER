@@ -861,12 +861,13 @@ function clampPosition(p){
 // Movement is sampled after collision resolution. Never push the player,
 // update a hitbox or advance the gameplay clock from the animation.
 const veerGait={
- phase:0,pace:0,drive:0,weight:0,bank:0,load:0,dx:0,dz:-1,
+ phase:0,armPhase:0,pace:0,drive:0,weight:0,bank:0,load:0,dx:0,dz:-1,
  ac:n=>Math.acos(clamp(n,-1,1)),
  feet:[{},{}],sole:new T.Quaternion(),ankle:new T.Quaternion(),
+ headNet:new T.Quaternion(),headDamped:new T.Quaternion(),
  reset(){
   this.pace=this.drive=this.bank=this.weight=this.load=0
-  this.phase=.22;this.dx=0;this.dz=-1
+  this.phase=this.armPhase=.22;this.dx=0;this.dz=-1
   for(const foot of this.feet)foot.planted=false
  },
  update(dt,x,z,yaw,evading){
@@ -893,7 +894,10 @@ const veerGait={
    this.dx=lerp(this.dx,vx/d,blend);this.dz=lerp(this.dz,vz/d,blend)
   }
   const prevPhase=this.phase
-  this.phase=(this.phase+(moving?d/this.length():dt*1.08))%1
+  const phaseStep=moving?d/this.length():dt*1.08
+  this.phase=(this.phase+phaseStep)%1
+  // Independent arm clock: at full run exactly half the leg-cycle rate.
+  this.armPhase=(this.armPhase+phaseStep*(1-.5*this.drive))%1
   // Synced procedural stone footsteps at left (0.04) and right (0.54) foot strikes
   if(moving&&this.weight>.35&&this.pace>1.25){
    const crossed=(mark)=>prevPhase<mark&&this.phase>=mark||(prevPhase>this.phase&&(prevPhase<mark||this.phase>=mark))
@@ -909,19 +913,21 @@ const veerGait={
   // Video-matched long athletic 3D run stride (~4.25 units at 9.2u/s -> ~260 spm fluid cadence).
   return T.MathUtils.lerp(1.25+.95*ease(this.pace/2.6),3.25+1.00*ease((this.pace-3.2)/6.0),this.drive)
  },
+ fastBlend(){return ease(clamp((this.pace-5.2)/2.6,0,1))},
  pose(h,legsOnly=false){
   const lerp=T.MathUtils.lerp
   const c=cos(h.body.rotation.y),s=sin(h.body.rotation.y)
   const side=this.dx*c-this.dz*s,front=-this.dz*c-this.dx*s
-  const q=this.drive,w=ease(this.weight)
+  const q=this.drive,w=ease(this.weight),fast=legsOnly?0:this.fastBlend()
+  const settle=1-.65*fast, runMotion=1+.2*fast
   // Walking has double support; AAA athletic sprinting has crisp flight phase & ground-push spring.
   const length=this.length()
   const duty=lerp(.55,.268,q)
   const a=this.phase*TAU,sway=-sin(a),swingLeg=cos(a+.20)
   const step=cos(2*a-1.22)
-  const hipX=w*((.062-.022*q)*sway-.042*side*step+.055*this.bank*q)
+  const hipX=w*runMotion*(settle*((.062-.022*q)*sway-.042*side*step)+.055*this.bank*q)
   // Video-matched springy athletic flight & weight-shift bounce with long stride reach.
-  let pelvis=lerp(1.305,1.258-.044*q+(.052+.038*q)*cos(2*a-3.55)-.028*Math.abs(this.load),w)
+  let pelvis=lerp(1.305,1.258-.044*q+(.052+.038*q)*(1-.55*fast)*runMotion*cos(2*a-3.55)-.028*Math.abs(this.load),w)
   for(let i=0;i<2;i++){
    const leg=h.legs[i],sign=leg.s,f=this.feet[i]
    const phase=(this.phase+.5*i)%1
@@ -981,24 +987,36 @@ const veerGait={
   }
   // Video-matched 3D run cycle posture: dynamic ~18deg athletic forward lean, strong shoulder-hip counter-twist.
   const lean=w*((.09+.22*q)*front+.10*this.load)
-  const turn=w*(swingLeg*(.18+.16*q)*front+.22*this.bank-.13*side)
-  const roll=w*(.055*sway+.20*this.bank-(.065+.11*q)*side)
-  h.chest.position.set(hipX,pelvis+.036+.018*sin(t*3)*(1-w)+.022*w*step,-.064*w*front*(.55+.45*q))
+  // Keep normal walking exactly as before. In the sprint, coordinate the
+  // reduced torso counter-rotation with the already slower arm clock.
+  const upperAngle=this.armPhase*TAU
+  const twistCycle=lerp(swingLeg,cos(upperAngle+.20),fast)
+  const swayCycle=lerp(sway,-sin(upperAngle),fast)
+  const turn=w*runMotion*(settle*twistCycle*(.18+.16*q)*front+(1-.45*fast)*(.22*this.bank-.13*side))
+  const roll=w*runMotion*(settle*.055*swayCycle+(1-.45*fast)*(.20*this.bank-(.065+.11*q)*side))
+  h.chest.position.set(hipX,pelvis+.036+.018*sin(t*3)*(1-w)+.022*w*step*settle*runMotion,-.064*w*front*(.55+.45*q))
   h.chest.rotation.set(-lean,turn,roll,'YXZ')
-  // Head locked eyes-forward against lean, counter-twist & flight bob.
+  // Keep the neck at its original attachment; stabilize the actual head orientation
+  // relative to the actor, including inherited chest twist. At full run retain 10%.
   h.head.rotation.set(.86*lean+.014*w*step,-.86*turn+.16*this.bank*w+.07*sin(t*1.6)*(1-w),-.84*roll)
-  // Video-matched athletic arm swing: ~90 deg bent elbows, front hand sweeping cleanly across sternum,
-  // back elbow thrusting strongly behind ribs for energetic momentum.
+  this.headNet.multiplyQuaternions(h.chest.quaternion,h.head.quaternion)
+  this.headDamped.identity().slerp(this.headNet,1-.9*w*q)
+  h.head.quaternion.copy(h.chest.quaternion).invert().multiply(this.headDamped)
+  // Arms swing through half the original angular range and at half the frequency
+  // at full pace. The foot clock and the gameplay velocity are untouched.
+  const armScale=(1-.5*q)*(1-.2*fast)*runMotion,armAngle=upperAngle
   for(let sign=-1;sign<=1;sign+=2){
    const arm=sign<0?h.left:h.right
-   const pump=sign*cos(a-.06)*front
+   const pump=sign*cos(armAngle-.06)*front
    const forwardDrive=Math.max(0,pump),backDrive=Math.max(0,-pump)
-   const shX=.02+w*(.02*q+(.38+.36*q)*forwardDrive-(.46+.44*q)*backDrive)
-   const shY=w*(-sign*(.18+.22*q*forwardDrive-.06*backDrive)-.10*side)
-   const shZ=sign*(.15-w*(.04+.05*q)+w*(.08*backDrive-.05*forwardDrive))-.09*w*side
+   const shX=.02+w*(.02*q+armScale*((.38+.36*q)*forwardDrive-(.46+.44*q)*backDrive))
+   const shY=w*(1-.6*fast)*(-sign*(.18+armScale*(.22*q*forwardDrive-.06*backDrive))-.10*side)
+   const shZ=sign*(.15-w*(.04+.05*q+.03*fast)+w*armScale*(1-.5*fast)*(.08*backDrive-.05*forwardDrive))-.09*w*side*(1-.5*fast)
    arm.shoulder.rotation.set(shX,shY,shZ,'YXZ')
-   const elX=.24+w*(.76+.58*q+(.14+.12*q)*forwardDrive-(.04+.04*q)*backDrive)
-   arm.elbow.rotation.set(elX,0,0)
+   // Lower the hands instead of holding a high 90-degree elbow permanently;
+   // angle the forearms gently inward only at fast pace.
+   const elX=.24+w*(lerp(.76+.58*q,.57,fast)+armScale*((.14+.12*q)*forwardDrive-(.04+.04*q)*backDrive))
+   arm.elbow.rotation.set(elX,0,-sign*.09*fast*w)
   }
   h.rack.rotation.x=-.20-w*(.11+.19*q+.026*step)
  }
@@ -1449,6 +1467,8 @@ function attackShot(){
 
 let travelView=0,attackZoom=0,camSmoothPos=null,camSmoothLook=null
 function camera(dt){
+ // Slow the actual camera dolly during a live held bow, not cutscenes or free movement.
+ if(state==='play'&&archery.drawing&&!archery.released&&!story.active&&!film.active&&!rain.casting&&!agni.active&&!grabMove.active)dt*=BOW_HOLD_RATE
  if(grabMove.active){grabMove.camera(dt);return}
  const cinematicBoss=defeat.active||story.active&&['mace','eclipse','arrival8','vajraEntry','raktaEntry','raktaShift'].includes(story.kind)
  const bowHoldAim=archery.zoom>.05&&!story.active&&!film.active&&!rain.casting
@@ -1571,7 +1591,19 @@ function camera(dt){
  cam.updateMatrixWorld()
 }
 const holdSlow={
- scale:1,active:false,
+ scale:1,active:false,bowFocusStep:-1,
+ focusBow(age){
+  // Quantized ramp avoids rebuilding the compositor filter every frame.
+  const strength=clamp((age-.22)/(CHARGE_TIMING.agni-.22),0,1);
+  const step=Math.round(strength*32);
+  if(step===this.bowFocusStep)return;
+  this.bowFocusStep=step;
+  const k=step/32,el=$('bowTimeFocus');
+  el.style.setProperty('--bow-blur', (1.0+3.5*k).toFixed(3)+'vmin');
+  el.style.setProperty('--bow-gray', (.58+.42*k).toFixed(3));
+  el.style.setProperty('--bow-light', (.84-.44*k).toFixed(3));
+  el.style.setProperty('--bow-dark', (.16+.25*k).toFixed(3));
+ },
  update(rawDt){
   perfectSlow=Math.max(0,perfectSlow-rawDt)
   counterReady=Math.max(0,counterReady-rawDt)
@@ -1580,14 +1612,14 @@ const holdSlow={
   const bowHold=canSlow&&dash<=0&&archery.drawing&&!archery.released&&(archery.age>=.22||archery.zoom>.2)
   const swordHold=canSlow&&dash<=0&&arsenal.held&&arsenal.wait<=0&&arsenal.age>=.14
   const on=pDodge||bowHold||swordHold
-  const target=pDodge?.26:bowHold?.30:swordHold?.34:1
+  const target=pDodge?.26:bowHold?.30*BOW_HOLD_RATE:swordHold?.34:1
   if(on&&!this.active){
    this.active=true
    if(!pDodge&&typeof tone==='function')tone(145,62,.26,.065,'sine')
   }else if(!on&&this.active){
    this.active=false
   }
-  const rate=on?13:15.5
+  const rate=bowHold&&!pDodge?13*BOW_HOLD_RATE:on?13:15.5
   this.scale+=(target-this.scale)*(1-Math.exp(-rawDt*rate))
   if(Math.abs(1-this.scale)<.005&&!on)this.scale=1
   // Smooth slow-motion audio low-pass muffle (18kHz normal -> 720Hz slow-mo)
@@ -1597,6 +1629,9 @@ const holdSlow={
   }
   if(document.body){
    document.body.classList.toggle('focus-slow',this.scale<.78&&!pDodge)
+   const bowFocus=bowHold&&!pDodge;
+   if(bowFocus)this.focusBow(archery.age);else this.bowFocusStep=-1;
+   document.body.classList.toggle('bow-time-focus',bowFocus)
    document.body.classList.toggle('perfect-dodge',pDodge)
   }
   const slashBtn=$('slash')
@@ -1607,8 +1642,8 @@ const holdSlow={
 function frame(){
  const elapsed=clock.getDelta(),rawDt=contact.delta(Math.min(.075,elapsed))
  if(graphicsLost||document.hidden||state==='title'||state==='pause'||state==='dead'||state==='gift'){
-  if(document.body)document.body.classList.remove('focus-slow')
-  holdSlow.scale=1;holdSlow.active=false
+  if(document.body)document.body.classList.remove('focus-slow','bow-time-focus')
+  holdSlow.scale=1;holdSlow.active=false;holdSlow.bowFocusStep=-1
   if(!graphicsLost&&!document.hidden&&state==='title'&&typeof lobby!=='undefined')lobby.render(rawDt)
   requestAnimationFrame(frame);return
  }

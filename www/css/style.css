@@ -525,3 +525,20 @@ body.prologueActive #hud,body.prologueActive #touch,body.prologueActive #tools,b
  backdrop-filter:blur(4px);
 }
 #prologueOverlay .pro-skip:active{transform:scale(.94)}
+
+/* Bow-time tunnel focus: 10% effect in center, 100% at every edge.
+   Smooth feathered radial falloff, not the HUD or controls.
+   Hold strength is driven by real charge age, never the slowed game clock. */
+#bowTimeFocus{
+ pointer-events:none;opacity:0;visibility:hidden;
+ background:rgba(2,3,8,var(--bow-dark,.16));
+ -webkit-backdrop-filter:blur(var(--bow-blur,1vmin)) grayscale(var(--bow-gray,.58)) brightness(var(--bow-light,.84));
+ backdrop-filter:blur(var(--bow-blur,1vmin)) grayscale(var(--bow-gray,.58)) brightness(var(--bow-light,.84));
+ -webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(0,0,0,.10) 0%,rgba(0,0,0,.145) 18%,rgba(0,0,0,.32) 40%,rgba(0,0,0,.62) 65%,rgba(0,0,0,.90) 85%,#000 100%);
+ mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(0,0,0,.10) 0%,rgba(0,0,0,.145) 18%,rgba(0,0,0,.32) 40%,rgba(0,0,0,.62) 65%,rgba(0,0,0,.90) 85%,#000 100%);
+ transition:opacity .50s ease-out,visibility 0s linear .50s;
+}
+body.bow-time-focus #bowTimeFocus{
+ visibility:visible;opacity:1;transition:opacity .36s ease-out,visibility 0s;
+}
+body.bow-time-focus::after{opacity:0}
