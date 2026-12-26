@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="hi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>The Last Guardian • महावीर</title>
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<symbol id="trisula" viewBox="0 0 32 32" stroke-width="2.25"><path d="M16 1v30M7 4Q1 19 16 18Q31 19 25 4M4 9L7 3l3 6M22 9l3-6 3 6M12 9l4-7 4 7M11 22h10"/></symbol>
+<symbol id="grabHand" viewBox="0 0 24 24"><path d="M7.6 12V5.5q0-2 1.5-2t1.5 2V10 3.5q0-2 1.5-2t1.5 2V10 4.7q0-2 1.5-2t1.5 2V11 7q0-2 1.5-2t1.5 2v7q0 7-6.5 8h-2q-3.5-.3-5.8-3.7L3 15q-1-1.5.3-2.4 1.1-.7 2.6.8l1.7 1.5z" stroke-linejoin="round" stroke-linecap="round" fill="none"/></symbol>
+<symbol id="sword" viewBox="0 0 24 24"><path d="m3 21 5-5m-3-3 6 6m-4-5L18 3l3-1-1 4L10 17M3 3l6 6m6 6 6 6m-8-2 6-6"/></symbol>
+<symbol id="bow" viewBox="0 0 24 24"><path d="M3 3Q21 3 21 21L3 3Zm0 18L21 3m-6 0h6v6M3 16v5h5"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 3 14h8l-1 8 11-13h-8z"/></symbol>
+<symbol id="shower" viewBox="0 0 24 24"><path d="M12 2v20M8 17l4 5 4-5M3 4l3 11-4-3m4 3 2-5M21 4l-3 11 4-3m-4 3-2-5"/></symbol>
+<symbol id="lightning" viewBox="0 0 24 24"><path d="M3 21l5-5m-4-4 8 8m-5-5L18 3l4-1-1 5-5 5M8 3 3 8h5l-3 3"/><path d="m19 10-7 7h5l-3 6 8-9h-5z" fill="currentColor"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M3 5 12 2l9 3v7q-2 7-9 10-7-3-9-10zM12 7v9m-4-5h8"/></symbol>
+<symbol id="soundOn" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
+<symbol id="soundOff" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+</svg>
+<div class="screen" id="lens"></div>
+<div class="screen" id="numbers"></div>
+<div class="screen" id="hud" hidden>
+ <div id="vitals"><div class="label">महावीर <small id="hardBadge" hidden>HARD</small><span id="life"></span></div><div class="track"><div id="hp"></div></div><canvas id="locator" width="240" height="240" aria-label="नक्शा"></canvas></div>
+ <div id="mission"><div id="chapter"></div><div id="status"></div><div id="boss" hidden><div class="track"><div id="bossLife"></div></div></div></div>
+ <div id="notice"></div><div id="streak" hidden><span id="grade"></span><div id="styleLine"><div id="styleTime"></div></div><b id="attackName"></b><span id="hitCount"></span></div>
+ <div id="skyLine">ब्रह्मदेव का ब्रह्मास्त्र!</div>
+ <div id="steelCharge" hidden></div><div id="sequence" hidden><b></b><small></small></div><div id="counterHit" hidden>पलटवार</div><div id="summon" hidden>ब्रह्मास्त्र!</div><div id="keys"><span><kbd>WASD</kbd> </span><span id="slashKey" aria-label="तलवार"><kbd>J</kbd><svg aria-hidden="true"><use href="#sword"/></svg></span><span id="fireKey" aria-label="धनुष"><kbd>K</kbd><svg aria-hidden="true"><use href="#bow"/></svg></span><span id="dashKey" aria-label="बचाव"><kbd>Space</kbd><svg aria-hidden="true"><use href="#shield"/></svg></span><button id="sunSpearKey" hidden aria-label="सूर्य भाला"><kbd>U</kbd><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 15 9m-12 9 3 3M14 7l7-4-4 7-4 1z" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 4v4M6 6h4" stroke-width="1.3"/></svg><small></small></button><button id="tridentKey" hidden aria-label="महाकाल त्रिशूल"><kbd>T</kbd><svg aria-hidden="true"><use href="#trisula"/></svg></button><button id="rainKey" aria-label="ब्रह्मदेव का ब्रह्मास्त्र"><kbd>R</kbd><svg aria-hidden="true"><use href="#shower"/></svg></button><span id="thunderKey" aria-label="वज्र तलवार"><kbd>L</kbd><svg aria-hidden="true"><use href="#lightning"/></svg></span></div>
+</div>
+<div id="grabPrompt" hidden><strong></strong><small></small></div>
+<div id="trainingShade" hidden><div id="chargeLesson" hidden><strong></strong><span></span><small></small><div class="lessonTrack"><i></i></div></div></div>
+<div id="touch" class="screen" hidden>
+ <div id="pad" hidden aria-hidden="true"><div id="dot"></div></div>
+ <button id="grab" aria-label="Grab • पकड़"><svg aria-hidden="true"><use href="#grabHand"/></svg></button>
+ <button id="slash" aria-label="तलवार"><svg aria-hidden="true"><use href="#sword"/></svg></button>
+ <button id="fire" aria-label="धनुष"><svg aria-hidden="true"><use href="#bow"/></svg></button>
+ <button id="dodge" aria-label="बचाव"><svg aria-hidden="true"><use href="#shield"/></svg></button>
+ <button id="sunSpear" hidden aria-label="सूर्य भाला"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 15 9m-12 9 3 3M14 7l7-4-4 7-4 1z" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 4v4M6 6h4" stroke-width="1.3"/></svg><small></small></button>
+ <button id="trident" hidden aria-label="महाकाल त्रिशूल"><svg aria-hidden="true"><use href="#trisula"/></svg></button>
+ <button id="rain" aria-label="ब्रह्मदेव का ब्रह्मास्त्र"><svg aria-hidden="true"><use href="#shower"/></svg></button>
+ <button id="thunder" aria-label="वज्र तलवार"><svg aria-hidden="true"><use href="#lightning"/></svg></button>
+</div>
+<div id="veil" class="screen">
+ <main>
+  <div class="eyebrow">THE LAST GUARDIAN</div>
+  <h1 id="logo" aria-label="महावीर">महावीर</h1>
+  <h2>अंतिम प्रहरी</h2>
+  <p>छाया सम्राट ने सूरज चुरा लिया है। ज़ॉम्बी की भीड़ को चीरकर किले तक पहुँचो और सुबह वापस लाओ।</p>
+  <div id="actions"><button id="start" class="primary">खेल शुरू करें <svg><path d="M2 12h20m-7-7 7 7-7 7"/></svg></button><button id="help"><svg><use href="#sword"/></svg>युद्ध कला</button><button id="viewModels"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2c0-7 16-7 16 0v2z"/></svg>किरदार</button></div>
+ </main>
+ <button id="bridgeResume" hidden></button><button id="chapters">☰　अध्याय</button><div id="record"></div>
+</div>
+<div id="routes" class="screen" hidden></div>
+<div id="passage" class="screen" hidden><p id="keeperText" hidden><b>नरक का द्वारपाल</b>मैं नरक का द्वारपाल हूँ। तुम्हें अंदर जाने की इजाज़त नहीं है।</p><button id="skipGate" hidden>स्किप करें »</button></div>
+<div id="panel" class="screen" hidden>
+ <section><div class="eyebrow" id="over"></div><h2 id="heading"></h2><div id="desc"></div>
+ <div id="guide" hidden>
+  <div><b>WASD</b>चलने के लिए जॉयस्टिक। कैमरे के लिए स्क्रीन खींचें या Q / E दबाएँ।</div>
+  <div><b>J · तलवार</b>कॉम्बो के लिए टैप करें। 0.70 सेकंड पर वायु या 1.65 पर अग्नि वायु के लिए छोड़ें।</div>
+  <div><b>K · धनुष</b>टैप से एक तीर। 1.22 सेकंड पर दिव्य बाण या 2.22 पर तीन लाल तीर छोड़ें। तीन तीरों से पहले फाटक के तीनों हीरे टूटेंगे।</div>
+  <div><b>Space · बचाव</b>दिशा के साथ छोटा कदम लें। बिना दिशा के पीछे हटें। सही समय पर बचने से बोनस मिलता है।</div>
+  <div><b>D → SSS</b>चालें बदलकर रैंक बढ़ाएँ। चोट लगने या 3 सेकंड रुकने से कॉम्बो टूटेगा।</div>
+  <div><b>R · ब्रह्मदेव का ब्रह्मास्त्र</b>अध्याय 3 में छाया सम्राट की HP 10% पर ब्रह्मदेव का वरदान। कूलडाउन 20 सेकंड।</div>
+  <div><b>L · वज्र तलवार</b>अध्याय 4 में द्वारपाल की HP 10% पर वायु देव का वरदान। कूलडाउन 10 सेकंड।</div>
+  <div><b>T · महाकाल त्रिशूल</b>अध्याय 3 के बाद। बॉस की HP 10% या कम हो तो अंतिम वार करें। कूलडाउन 30 सेकंड।</div>
+ </div>
+ <div id="choice" hidden></div><button class="primary" id="continue"></button><button id="back">मुख्य मेनू</button>
+ </section>
+</div>
+<div id="gallery" class="screen" hidden>
+ <button id="leave" class="round" aria-label="वापस">←</button>
+ <article><div class="eyebrow" id="role"></div><h2 id="modelName"></h2><p id="about"></p><div id="caption">घुमाने के लिए खींचें</div></article>
+ <div id="switcher"><button id="prev" class="round" aria-label="पिछला">❮</button><span id="counter"></span><button id="next" class="round" aria-label="अगला">❯</button></div>
+ <button id="zoom">पूरा शरीर</button>
+</div>
+<div class="screen" id="story" hidden><div id="storyText"></div><button id="skipStory">स्किप करें »</button></div><div id="dialogue"><span>ये लो, पवन देव <em>वज्र!</em></span></div><div id="tools"><button class="round" id="pause" aria-label="विराम" hidden><svg><path stroke-width="4" d="M8 6v12m8-12v12"/></svg></button><button class="round" id="sound" aria-label="आवाज़"><svg><use id="speaker" href="#soundOn"/></svg></button></div>
+<div class="screen" id="difficulty" role="dialog" aria-modal="true" aria-labelledby="modeTitle" hidden>
+ <section>
+  <div class="eyebrow">THE LAST GUARDIAN</div>
+  <h2 id="modeTitle">कठिनाई चुनें</h2>
+  <div class="modeChoices">
+   <button id="normalMode"><b>सामान्य</b><strong>NORMAL</strong><span>मूल कठिनाई और वार की पुरानी गति।</span></button>
+   <button id="hardMode"><b>कठिन</b><strong>HARD</strong><span>40% अधिक चोट। दुश्मन जल्दी अगला वार करेंगे।</span></button>
+  </div>
+  <small>नए खेल में शक्तियाँ फिर से कमाएँ। अध्याय मेनू में पुरानी प्रगति सुरक्षित रहेगी।</small>
+  <button id="closeMode">← वापस</button>
+ </section>
+</div>
+<div id="gpuNotice" class="screen" hidden role="alert"><b>ग्राफ़िक्स कनेक्शन टूट गया। गेम रुका हुआ है।</b><span>कनेक्शन वापस आने पर “जारी रखें” दबाएँ।</span><button id="reload" class="primary" hidden>गेम फिर खोलें</button></div>
+ <script src="js/01-three.min.js"></script>
+ <script src="js/02-media-assets.js"></script>
+ <script src="js/03-engine-and-stages.js"></script>
+ <script src="js/04-materials-and-enemies.js"></script>
+ <script src="js/05-mahaveer-character.js"></script>
+ <script src="js/06-animation-and-combat-rig.js"></script>
+ <script src="js/07-gameplay-and-hud.js"></script>
+ <script src="js/08-story-and-solar.js"></script>
+ <script src="js/09-kaal-and-vajrakay.js"></script>
+ <script src="js/10-chapter10-raktabeej.js"></script>
+ <script src="js/11-opening-prologue.js"></script>
+ <script src="js/12-chapter11-mahanaga.js"></script>
+ <script src="js/13-lobby.js"></script>
+</body></html>

@@ -1,0 +1,10 @@
+{
+  "appId": "com.mahaveer.lastguardian",
+  "appName": "Mahaveer",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#080d0b",
+    "allowMixedContent": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
