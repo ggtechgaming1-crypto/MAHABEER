@@ -467,8 +467,8 @@ const archery={
   hero.head.userData.speak(0)
   shot=.21;pose()
   const start=hero.bow.getWorldPosition(new V)
-  const end=target?target.p.clone():hero.p.clone().addScaledVector(new V(-sin(hero.body.rotation.y),0,-cos(hero.body.rotation.y)),25)
-  end.y=target?(target.boss?2:1.38)+target.body.position.y:1.6
+  const end=target&&target.worldPos?target.worldPos.clone():target?target.p.clone():hero.p.clone().addScaledVector(new V(-sin(hero.body.rotation.y),0,-cos(hero.body.rotation.y)),25)
+  if(!target?.worldPos)end.y=target?(target.boss?2:1.38)+target.body.position.y:1.6
   const flight=(power?divineFlightTemplate:shaft).clone(),path=end.clone().sub(start),distance=path.length()
   scene.add(flight);flight.position.copy(start)
   flight.quaternion.setFromUnitVectors(new V(0,0,-1),path.normalize())
@@ -484,7 +484,7 @@ const archery={
   let contactSound=false
   effect(flight,time)
   effects.at(-1).travel=u=>{
-   if(target&&enemies.includes(target)){end.x=target.p.x;end.z=target.p.z}
+   if(target&&enemies.includes(target)){if(target.worldPos)end.copy(target.worldPos);else{end.x=target.p.x;end.z=target.p.z}}
    flight.position.lerpVectors(start,end,u).addScaledVector(path,-1.32);flight.position.y+=sin(PI*u)*distance*.019
    const len=Math.min(power?8.4:3.38,Math.max(0,distance*u-1.32))
    trail.scale.z=len;trail.position.z=len*.5
@@ -505,7 +505,9 @@ const archery={
   const center=end.clone();center.y=0
   weaponSfx.play('arrowHit',.65)
   shake=.052
-  for(const e of [...enemies])if(e.p.distanceTo(center)<5.5){
+  if(target&&target.type==='bossRankPart'){
+   hit(target,360*stats.shot,'astra')
+  }else for(const e of [...enemies])if(e.p.distanceTo(center)<5.5){
    if(e.type!=='keeper'&&e.type!=='kaalasur'){e.stun=1;e.wind=0;e.zone.visible=false}
    hit(e,(e===target?360:185)*stats.shot,'astra')
   }
@@ -634,6 +636,10 @@ const archery={
    :enemies.includes(this.focus)?this.focus:nearest()
   const active=!!((this.drawing&&!this.released&&(this.age>=.22||this.zoom>.2))||this.spoken||this.pending||this.rehold>0)
   $('hud').classList.toggle('aiming',!!(this.spoken||this.pending))
+  if(place===11){
+   this.zoom=active?Math.min(1,this.zoom+dt/.32):Math.max(0,this.zoom-dt/.42)
+   return
+  }
   if(!active&&!this.zoom)return
   const p=hero.p,narrow=cam.aspect<1
   if(active){

@@ -518,6 +518,7 @@ const powers={
  earned:0,active:0,
  owns(n){return !!(this.active&(1<<(n-1)))},
  lockedAt(id){
+  if(place===11)return 0
   if(id==='rain'&&!this.owns(1))return 3
   if(id==='thunder'&&!this.owns(2))return 4
   if(id==='trident'&&!trident.owned)return 8
@@ -556,7 +557,7 @@ const powers={
  }
 }
 const trident={
- get owned(){return place>=8&&kaal.won},
+ get owned(){return place===11||(place>=8&&kaal.won)},
  left:0,period:30000,...forgeTrident(),
  clear(){
   if(this.downed){scene.remove(this.downed.root);this.downed=null}
@@ -569,6 +570,7 @@ const trident={
   return e.boss&&e.hp>0&&10*e.hp<=e.max&&!e.shifting
  },
  visible(){
+  if(place===11)return true
   return this.owned&&(place!==9||enemies.some(e=>e.type==='raktabeej'&&this.vulnerable(e)))&&!puzzle.active&&!objective&&enemies.every(e=>!e.boss||this.vulnerable(e))
  },
  allowed(){

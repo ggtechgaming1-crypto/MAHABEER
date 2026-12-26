@@ -8,7 +8,7 @@ function intro(){
  cam.setViewOffset(innerWidth,innerHeight,-innerWidth*(wide?.177:0),wide?0:innerHeight*.18,innerWidth,innerHeight)
 }
 const keys={},enemies=[],effects=[],bolts=[],floaters=[],fallen=[]
-const chapter=['संध्या मंदिर','हिम सेतु','ग्रहण दुर्ग','नरक का द्वार','लावा घाटी','देवलोक','ग्रहण दुर्ग','कालद्वार','वज्रकाय का दुर्ग','रक्तबीज का महादुर्ग','नागिन वन · खुला जंगल']
+const chapter=['संध्या मंदिर','हिम सेतु','ग्रहण दुर्ग','नरक का द्वार','लावा घाटी','देवलोक','ग्रहण दुर्ग','कालद्वार','वज्रकाय का दुर्ग','रक्तबीज का महादुर्ग','नागिन वन · खुला जंगल','बॉस रैंक एरिना · शिखर युद्धभूमि']
 const encounters=[
  [['blade','blade','blade','blade'],['blade','mage','blade','blade','blade'],['guard','blade','mage']],
  [['guard','mage','blade','blade'],['mage','guard','blade','mage','blade'],['guard','mage','blade','blade','guard']],
@@ -152,6 +152,7 @@ function menu(mode){
  $('back').hidden=help;$('continue').hidden=gift
  if(play)return
  if(title){
+  if(typeof bossRankPlay!=='undefined')bossRankPlay.clear()
   updateResumeButton()
   clearScene();loadStage(-1);resetAction()
   $('record').textContent=best?'सर्वश्रेष्ठ स्कोर  ·  '+best:''
@@ -345,6 +346,7 @@ onkeydown=e=>{
   else if(state=='guide')menu('title')
  }
  if(state=='play'){
+  if(e.code=='Tab'){e.preventDefault();if(!e.repeat&&typeof bossRankPlay!=='undefined')bossRankPlay.cycleAimTarget();return}
   if(e.code=='Space'||e.code.startsWith('Arrow'))e.preventDefault()
   if(!e.repeat)press(e.code)
  }
@@ -470,6 +472,7 @@ function clearScene(){
  if(gateFilm.playing)gateFilm.end()
  prayer.clear()
  if(place===9){gates.reset();rakta.clear()}
+ if(place===11&&typeof bossRankStage!=='undefined')bossRankStage.clear()
  if(place===10&&typeof chapterEleven!=='undefined')chapterEleven.clear()
  agni.stop();kaal.clear();trident.clear();boon.clear();solar.reset()
  defeat.clear()
@@ -509,6 +512,7 @@ function enter(index,retry=false,opening=false,checkpoint=null){
  else if(index===7)kaal.start()
  else if(index===8){if(kaal.checkpoint==='boss9')kaal.boss9();else kaal.army()}
  else if(index===9)chapterTen.start()
+ else if(index===11)bossRankStage.start()
  else if(index===10)chapterEleven.start()
  else spawn()
  menu('play');if(typeof prologueScroll!=='undefined'&&prologueScroll.active)state='pause';pose();display()
@@ -562,7 +566,7 @@ function removeEnemy(e){
  joints.reset(e)
  if(e.type==='vajrakay')vajra.cancel(e)
  if(place===9)rakta.cancel(e)
- scene.remove(e.root,e.zone);e.label.remove();e.marker.remove()
+ scene.remove(e.root,e.zone);e.label?.remove?.();e.marker?.remove?.()
  for(let mesh of [e.fill,e.border,e.timer,e.lock])mesh.material.dispose()
 }
 function effect(o,time,v,grow=0){effects.push({o,time,life:time,v,grow})}
@@ -614,6 +618,7 @@ function stepEffects(dt){
  }
 }
 function hit(e,raw,kind,source=null){
+ if(e&&e.type==='bossRankPart'&&typeof bossRankPlay!=='undefined'){bossRankPlay.onHit(e,raw,kind,source);return}
  if(e.hp<=0||e.shifting||story.active&&place>=7&&kind!=='pralaya'&&kind!=='solarSpear'||kaal.trial()&&kind!=='pralaya')return
  if(e.solarSealed){
   if(!e.blockedUntil||gameTime>=e.blockedUntil){pop(e.p,'कवच सुरक्षित','#ffe3a1',3.15);e.blockedUntil=gameTime+.58;if(kind==='blade')weaponSfx.play('armorHit',.84);else if(kind!=='shot')tone(581,305,.17,.15)}
@@ -773,6 +778,7 @@ function showStyle(){
  $('styleTime').style.transform='scaleX('+clamp(hitTime/3,0,1)+')'
 }
 function nearest(){
+ if(typeof bossRankPlay!=='undefined'){const bt=bossRankPlay.getAimTarget();if(bt)return bt}
  let target,dist=Infinity
  for(let e of enemies){
   let d=e.p.distanceToSquared(hero.p)
@@ -806,7 +812,7 @@ function connectCut(first=false){
  }
  for(let e of [...enemies]){
   const away=e.p.clone().sub(p).normalize()
-  if(e.p.distanceTo(p)>cut.range+(rushing?.6:0)+(e.type==='mahanaga'?3.4:e.type==='raktabeej'?2.2:0))continue
+  if(e.p.distanceTo(p)>cut.range+(rushing?.6:0)+(e.type==='bossRankPart'?4.4:e.type==='mahanaga'?3.4:e.type==='raktabeej'?2.2:0))continue
   if(!wide&&away.dot(new V(-sin(hero.body.rotation.y),0,-cos(hero.body.rotation.y)))<-.23)continue
   const isCounter=counterReady>0
   if(!count++){
@@ -833,6 +839,7 @@ function connectCut(first=false){
 }
 function face(w,p){w.body.rotation.y=Math.atan2(w.p.x-p.x,w.p.z-p.z)}
 function clampPosition(p){
+ if(place===11)return bossRankStage.bound(p)
  if(place===10)return chapterEleven.bound(p)
  if(place===9)return chapterTen.bound(p)
  if(place>=7)return kaal.bound(p)
@@ -1093,6 +1100,7 @@ function strike(e){
  }
 }
 function enemyAI(e,dt){
+ if(e.type==='bossRankPart')return
  if(solar.hold(e,dt))return
  if(e.earlyGuard)return guardAI(e,dt)
  if(e.type==='vajrakay')return vajra.ai(e,dt)
@@ -1232,6 +1240,7 @@ function play(dt){
  if(place===3){abyss.progress(dt);return}
  if(puzzle.active){puzzle.step(dt);return}
  if(objective){updateSeal(dt);return}
+ if(place===11)return
  if(!enemies.length){
   if(!waitWave){
    waitWave=1.1
@@ -1258,7 +1267,7 @@ function play(dt){
 function display(){
  grabMove.hud()
  chargeLesson.update()
- solar.hud();trident.hud()
+ solar.hud();trident.hud();if(typeof bossRankPlay!=='undefined')bossRankPlay.syncSwitchButtonVisibility()
  $('hud').classList.toggle('lesson',place===6&&wave===1&&!fort.taught)
  if(!handheld||display.zone!==place||display.wave!==wave||!(t>=display.last&&t-display.last<.066)){
   mapOverview();display.zone=place;display.wave=wave;display.last=t
@@ -1267,12 +1276,12 @@ function display(){
 
  $('life').textContent=hp+' / '+stats.max;$('hp').style.width=100*hp/stats.max+'%'
  thunder.hud()
- $('chapter').textContent=String(place+1).padStart(2,'0')+'　'+chapter[place]
+ $('chapter').textContent=place===11?chapter[place]:String(place+1).padStart(2,'0')+'　'+chapter[place]
  if(place!==9&&puzzle.active&&puzzle.count<3)$('chapter').textContent='☾ चंद्र → ☀ सूर्य → ϟ वज्र'
  let lord=enemies.find(e=>e.boss)
  $('boss').hidden=!lord
  if(lord)$('bossLife').style.width=100*lord.hp/lord.max+'%'
- $('status').textContent=place===10?chapterEleven.status():place===9?chapterTen.status():place>=7?kaal.status():place===6?fort.status():place===5&&lord?'ग्रहणासुर  ·  '+lord.hp+' / '+lord.max:place===4&&lord?'कालदंत  ·  '+lord.hp+' / '+lord.max:place>=4?'दल '+wave+' / 2　◆　'+enemies.length+' दानव':puzzle.active?'चाबी  '+puzzle.count+' / 3':place===3?abyss.status():objective?'':lord?'छाया सम्राट   ·   चरण '+lord.phase:'दल '+wave+' / '+encounters[place].length+'　◆　'+enemies.length+' ज़ॉम्बी'
+ $('status').textContent=place===11?bossRankStage.status():place===10?chapterEleven.status():place===9?chapterTen.status():place>=7?kaal.status():place===6?fort.status():place===5&&lord?'ग्रहणासुर  ·  '+lord.hp+' / '+lord.max:place===4&&lord?'कालदंत  ·  '+lord.hp+' / '+lord.max:place>=4?'दल '+wave+' / 2　◆　'+enemies.length+' दानव':puzzle.active?'चाबी  '+puzzle.count+' / 3':place===3?abyss.status():objective?'':lord?'छाया सम्राट   ·   चरण '+lord.phase:'दल '+wave+' / '+encounters[place].length+'　◆　'+enemies.length+' ज़ॉम्बी'
  if(lord&&(place===2||place===3))$('status').textContent+='  ·  '+Math.ceil(100*lord.hp/lord.max)+'%'
  $('notice').style.opacity=notice>0?1:0
  showStyle()
@@ -1292,6 +1301,7 @@ function labels(){
  if(objective)pointToSeal()
  for(let f of floaters){let [x,y]=project(f.point,0);locate(f.el,x,y)}
  for(let e of enemies){
+  if(e.type==='bossRankPart')continue
   let [x,y,behind]=project(e.p,(e.boss?5:e.heavy?3.64:3.01)+e.body.position.y)
   let outside=behind||x<12||x>innerWidth-12||y<0||y>innerHeight
   e.lock.visible=!agni.active&&!story.active&&e===(archery.pending?.target||(archery.spoken&&archery.focus)||enemies[0])
@@ -1460,7 +1470,7 @@ function camera(dt){
  focus.z=clamp(focus.z,p.z-2.4,p.z+2.2)
  focus.x=clamp(focus.x,p.x-2.3,p.x+2.3)
  cam.clearViewOffset()
- if(agni.active){agni.camera();shotSafety.apply(dt,attackShot());cam.updateMatrixWorld();return}
+ if(agni.active){if(place===11&&typeof bossRankStage!=='undefined')bossRankStage.camera(dt);else agni.camera();shotSafety.apply(dt,attackShot());cam.updateMatrixWorld();return}
  if(defeat.active){defeat.camera();shotSafety.apply(dt,attackShot());cam.updateMatrixWorld();return}
  // Smooth, low-frequency damped impact impulse instead of harsh high-frequency jitter.
  const impX=shake*.48*sin(t*34),impY=shake*.36*cos(t*29)
@@ -1470,7 +1480,7 @@ function camera(dt){
   (swing>0||arsenal.wait>0||thunder.age<.84)
  attackZoom+=((attacking?1:0)-attackZoom)*(1-Math.exp(-dt*(attacking?10.5:4.6)))
  // Open-world gentle auto-follow: when moving (and not manually dragging camera), softly align behind character.
- if(state==='play'&&!cinematic()&&orbit.id===null&&!archery.drawing&&!arsenal.held){
+ if(place!==11&&state==='play'&&!cinematic()&&orbit.id===null&&!archery.drawing&&!arsenal.held){
   const spd=hypot(moveVel.x,moveVel.z)
   if(spd>2.0){
    const diff=Math.atan2(sin(hero.body.rotation.y-orbit.yaw),cos(hero.body.rotation.y-orbit.yaw))
@@ -1511,6 +1521,7 @@ function camera(dt){
  if(story.active)story.camera()
  else if(place===9&&wave===3&&enemies.some(e=>e.type==='raktabeej')&&!film.active&&!rain.casting)chapterTen.camera()
  else if((place===7&&wave===3||place===8&&wave===5)&&enemies.length&&!film.active&&!rain.casting)kaal.duelCamera(enemies[0].p)
+ else if(place===11&&typeof bossRankStage!=='undefined'&&!film.active&&!rain.casting)bossRankStage.camera(dt)
  else if(!film.active&&!rain.casting&&arrival<=0&&!(place===3&&abyss.locked))orbit.camera()
  if(!story.active&&!film.active&&!rain.casting&&!puzzle.active&&!abyss.locked)archery.camera(dt)
  else if(archery.zoom){archery.zoom=0;$('hud').classList.remove('aiming')}
@@ -2053,6 +2064,7 @@ function cinematic(){
 const orbit={
  yaw:0,pitch:0,id:null,
  step(dt){
+  if(place===11){this.yaw=0;this.pitch=0;return}
   if(!cinematic())this.yaw+=dt*1.76*(Number(!!keys.KeyE)-Number(!!keys.KeyQ))
  },
  camera(){
@@ -2099,7 +2111,7 @@ r.domElement.onpointerdown=e=>{
   if(!movementLocked())floatingPad.start(e)
   return
  }
- if(cinematic()||orbit.id!==null)return
+ if(place===11||cinematic()||orbit.id!==null)return
  orbit.id=e.pointerId;orbit.x=e.clientX;orbit.y=e.clientY;r.domElement.setPointerCapture(e.pointerId)
 }
 r.domElement.onpointermove=e=>{

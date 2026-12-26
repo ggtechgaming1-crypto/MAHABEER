@@ -115,7 +115,7 @@ function adaptQuality(dt){
 function resize(){
  let w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);cam.aspect=w/h;cam.updateProjectionMatrix()
  sizeBuffer(w,h)
- scene.background=place<0?valley:place===10?new T.Color(0x54b2ec):new T.Color(0x191223)
+ scene.background=place<0?valley:place===11?new T.Color(0x231d30):place===10?new T.Color(0x54b2ec):new T.Color(0x191223)
 }
 onresize=resize
 scene.fog=new T.FogExp2(0xb24347,.03)
@@ -320,12 +320,12 @@ function loadStage(index){
  if(stage){
   stage.userData.sky?.material.dispose()
   stage.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
-  if(stage.userData.sky)stage.userData.sky.material.map.dispose()
+  stage.userData.sky?.material?.map?.dispose?.()
   const trees=stage.userData.trees
   if(trees){trees.geometry.dispose();trees.material.dispose()}
   const terr=stage.userData.surroundingTerrain
   if(terr){terr.geometry.dispose();terr.material.dispose()}
-  for(const tex of stage.userData.stoneTextures||[ground.material.map])tex.dispose()
+  for(const tex of stage.userData.stoneTextures||[ground?.material?.map])tex?.dispose?.()
   for(const mat of stage.userData.ventMaterials||[])mat.dispose()
   stage.userData.glow.dispose();ground.material.dispose();scene.remove(stage)
  }
@@ -341,7 +341,7 @@ function loadStage(index){
  hemi.color.set(ice?0xb0ddff:0xbcc5e8);hemi.intensity=1.17
  fill.color.set(ice?0xc9e2ff:0xc1ddff);fill.intensity=1.42
  light.color.set(ice?0x7ceaff:lava?0xff7845:0xffaf64);light.intensity=ice?3.2:4.24
- ground=put(stage,new T.Mesh(disk,title?new T.MeshStandardMaterial({map:paving(index),bumpMap:grain,bumpScale:.042,roughnessMap:grain,roughness:.71,metalness:.31,color:0xa8b2bf}):index===10?nagaWorld.floor():index===9?bloodWorld.floor():index>=7?stoneFloor(1):index>=5?heaven.floor():stoneFloor(index>=3?2:index)),0,0,0)
+ ground=put(stage,new T.Mesh(disk,title?new T.MeshStandardMaterial({map:paving(index),bumpMap:grain,bumpScale:.042,roughnessMap:grain,roughness:.71,metalness:.31,color:0xa8b2bf}):index===11?bossRankStage.floor():index===10?nagaWorld.floor():index===9?bloodWorld.floor():index>=7?stoneFloor(1):index>=5?heaven.floor():stoneFloor(index>=3?2:index)),0,0,0)
  ground.receiveShadow=true;ground.rotation.x=-PI/2;ground.scale.set(width,depth,1)
  const edge=limit+1,flame=ice?'#aafaff':'#fff3a0',fire=ice?'#258dff':'#ff4f0b'
  lamps=[]
@@ -362,7 +362,8 @@ function loadStage(index){
   const glow=put(stage,new T.Mesh(disk,glowMaterial),x,.018,z)
   glow.rotation.x=-PI/2;glow.scale.set(5,6,1)
  }
- if(index===10)nagaWorld.build(land,rand)
+ if(index===11)bossRankStage.build(land,rand)
+ else if(index===10)nagaWorld.build(land,rand)
  else if(index===9)bloodWorld.build(land,rand)
  else if(index>=7)kaal.build(land,rand)
  else if(index===6)fort.build(land,rand)
@@ -434,7 +435,7 @@ function loadStage(index){
  }
  if(index>=0&&index<5)horizon(land,index,rand)
  // Grounded surrounding land, rocky embankments & stone foundation skirt for every non-Swarg stage (index !== 5).
- if(index!==5){
+ if(index!==5&&index!==11){
   const isDwarpal=index===3,isSnow=index===1,isBlood=index===9,isNaga=index===10,isMount=index===7||index===8
   const isLavaStage=index===2||index===4||index===6
   const terrColor=isSnow?0x6889a8:isNaga?0x3a7a38:isDwarpal?0x22182a:isBlood?0x381720:isMount?0x353342:isLavaStage?0x351d23:0x44302f
@@ -537,7 +538,7 @@ function loadStage(index){
  if(floor.isMeshStandardMaterial){floor.roughness=Math.max(.58,floor.roughness);floor.metalness=Math.min(.22,floor.metalness)}
   // Seeded basalt chips and fallen chips at the extreme edges only, batched with the scenery.
   const scatter=seeded(4991+index),cap=index===9?104:48
-  if(index!==5)for(let i=0;i<cap;i++){
+  if(index!==5&&index!==11)for(let i=0;i<cap;i++){
    const s=i%2?1:-1,r=.056+.185*scatter()**3,z=(scatter()-.5)*depth*.92
    if(index===7&&z>7||index===6&&z>9)continue
    const chip=box(land,cold?0x415369:index===6?0x986045:0x382937,s*(limit+.41+scatter()*.44),r*.14,z,r*1.53,r*.68,r,rock)
@@ -559,7 +560,7 @@ function loadStage(index){
   stage.add(o)
  }
  flakes=new T.InstancedMesh(rock,mats[flame]??new T.MeshBasicMaterial({color:flame}),240)
- flakes.material=index===10?(mats['#4dffaa']??=new T.MeshBasicMaterial({color:0x4dffaa})):index===9?(mats['#ff7042']??=new T.MeshBasicMaterial({color:0xff7042})):index>=5?(mats['#ffdb78']??=new T.MeshBasicMaterial({color:0xffdb78})):ice?mats[flame]:mats[fire]
+ flakes.material=index===11?(mats['#ffd2a0']??=new T.MeshBasicMaterial({color:0xffd2a0})):index===10?(mats['#4dffaa']??=new T.MeshBasicMaterial({color:0x4dffaa})):index===9?(mats['#ff7042']??=new T.MeshBasicMaterial({color:0xff7042})):index>=5?(mats['#ffdb78']??=new T.MeshBasicMaterial({color:0xffdb78})):ice?mats[flame]:mats[fire]
  flakes.frustumCulled=false;stage.add(flakes)
  particles=Array.from({length:index===3?88:index>=7?32:index===6?38:index===5?72:240},()=>[rand()*32-16,rand()*9,(rand()-.5)*depth,rand()*.045+.011])
  if(index>=5)flakes.count=particles.length
@@ -572,7 +573,8 @@ function loadStage(index){
 const dummy=new T.Object3D
 function breeze(dt,t){
  if(place===9)bloodWorld.weather()
- if(place===10)nagaWorld.weather()
+ if(place===11)bossRankStage.weather(dt,t)
+ else if(place===10)nagaWorld.weather()
  else if(place>=7)kaal.weather()
  if(place===5)heaven.animate()
  if(place===4)valleyScene.animate()
@@ -589,7 +591,7 @@ function breeze(dt,t){
 }
 
 // Dimensions include a one metre strip for the railings on each side.
-const courts=[[34,46],[22,58],[32,40],[26,46],[32,40],[34,34],[32,42],[32,48],[32,48],[48,90],[56,106]]
+const courts=[[34,46],[22,58],[32,40],[26,46],[32,40],[34,34],[32,42],[32,48],[32,48],[48,90],[56,106],[26,20]]
 let reach=10.4
 const floorLoader=new T.TextureLoader()
 function stoneFloor(index){
@@ -696,7 +698,7 @@ function landscape(land,ice,lava,edge,lantern,rand){
 // Fixed north-up overview with the same aspect ratio as the walkable court.
 const locator=$('locator').getContext('2d')
 function mapOverview(){
- const c=locator,scale=102/(place===10?nagaWorld.halfDepth:place===9?bloodWorld.halfDepth:reach),w=(place===10?nagaWorld.halfWidth:place===9?bloodWorld.halfWidth:limit)*scale
+ const c=locator,scale=102/(place===11?bossRankStage.halfDepth:place===10?nagaWorld.halfDepth:place===9?bloodWorld.halfDepth:reach),w=(place===11?bossRankStage.halfWidth:place===10?nagaWorld.halfWidth:place===9?bloodWorld.halfWidth:limit)*scale
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,240)
  c.translate(120,120)
  c.fillStyle='#0d101f99';c.fillRect(-w,-102,2*w,204)

@@ -1481,7 +1481,7 @@ function forgeSunWard(){
 const solarInvocation={"cues":[0.0,3.455],"duration":4.806,"jaw":[0,0,0,0,0,0,0,0,0.06,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.47,0.45,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.54,0.38,0.62,0.62,0.62,0.62,0.62,0.26,0.36,0.27,0.03,0,0,0,0,0,0,0,0,0.01,0.62,0.62,0.22,0,0.1,0.62,0.62,0.62,0.62,0.62,0.09,0,0,0.62,0.62,0.62,0.62,0.62,0.62,0.31,0.35,0.05,0.02,0.62,0.62,0.62,0.34,0.62,0.62,0.62,0.62,0.62,0.62,0.16,0.15,0.62,0.62,0.24,0.36,0.13,0.17,0.07,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.14,0.42,0.62,0.53,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.6,0.53,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.49,0.3,0.17,0,0,0,0,0,0,0,0,0,0]}
 const solar={
  owned:false,left:0,period:20000,checkpoint:false,breakTime:2.65,target:null,
- usable(){return this.owned&&place>=6},
+ usable(){return place===11||(this.owned&&place>=6)},
  init(){
   try{
    this.owned=localStorage.getItem('arkSuryaV1')==='1'||unlocked>=6
@@ -1524,7 +1524,7 @@ const solar={
  cast(){
   if(!this.usable()){say('सूर्य भाला  ◆  अध्याय 6 में सूर्यदेव का वरदान',2);return false}
   if(this.left>0||cinematic()||!enemies.length||puzzle.active&&puzzle.count<3)return false
-  this.target=enemies.reduce((chosen,e)=>e.hp>0&&!e.shifting&&(!chosen||chosen.p.distanceToSquared(hero.p)>e.p.distanceToSquared(hero.p))?e:chosen,null)
+  this.target=place===11&&typeof bossRankPlay!=='undefined'?bossRankPlay.getAimTarget():enemies.reduce((chosen,e)=>e.hp>0&&!e.shifting&&(!chosen||chosen.p.distanceToSquared(hero.p)>e.p.distanceToSquared(hero.p))?e:chosen,null)
   if(!this.target)return false
   this.left=this.period;this.hud();story.start('sunSpear');return true
  },

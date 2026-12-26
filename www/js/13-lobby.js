@@ -23,6 +23,7 @@ const lobby=(()=>{
   st.textContent=`
 /* Full-screen transparent 3D Lobby over 100% live WebGL scene */
 #veil{background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 35%,rgba(6,8,14,.48) 100%)!important;display:block!important;padding:0!important;overflow:hidden!important}
+#veil[hidden]{display:none!important}
 #veil>main,#veil>#chapters,#veil>#bridgeResume,#veil>#record{display:none!important}
 #lobbyRoot{position:relative;width:100%;height:100%;pointer-events:none;font-family:inherit;color:#f7edd8}
 #lobbyDragLayer{position:absolute;inset:0;pointer-events:auto;cursor:grab;touch-action:none}
@@ -40,6 +41,16 @@ const lobby=(()=>{
 .lb-chip{padding:7px 13px;border-radius:10px;border:1px solid rgba(255,224,148,.32);background:rgba(12,15,24,.66);color:#f6ecd4;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.35);transition:.15s}
 .lb-chip:active{transform:scale(.96)}
 .lb-hint{align-self:flex-start;pointer-events:none;padding:4px 10px;border-radius:99px;background:rgba(8,11,18,.58);border:1px solid rgba(255,222,145,.22);font-size:10.5px;color:#e4d9be}
+
+/* Top-Right Boss Rank Icon + Live State Card (left of Settings & Sound icons) */
+#lbBossTopCard{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(134px,calc(env(safe-area-inset-right) + 126px));z-index:5;display:flex;align-items:center;gap:9px;padding:6px 12px 6px 7px;border-radius:14px;border:1.5px solid rgba(255,196,86,.68);background:linear-gradient(135deg,rgba(44,18,22,.88),rgba(14,12,22,.92));color:#fff5dc;cursor:pointer;pointer-events:auto;backdrop-filter:blur(10px);box-shadow:0 6px 22px rgba(0,0,0,.55),0 0 16px rgba(255,148,46,.22);transition:transform .15s,border-color .15s;text-align:left}
+#lbBossTopCard:active{transform:scale(.96);border-color:#ffe799}
+.lb-boss-ico{width:38px;height:38px;border-radius:10px;background:radial-gradient(circle at 50% 35%,rgba(255,168,54,.32),rgba(48,14,16,.92));border:1.5px solid rgba(255,212,108,.75);display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 0 10px rgba(255,120,32,.35)}
+.lb-boss-ico svg{width:26px;height:26px}
+.lb-boss-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lb-boss-top{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:900;color:#ffe18c;line-height:1.1;white-space:nowrap}
+.lb-boss-badge{font-size:9.5px;font-weight:900;padding:1px 6px;border-radius:99px;background:linear-gradient(135deg,#ffd663,#e08b18);color:#1a1003;letter-spacing:.2px}
+.lb-boss-state{font-size:10px;font-weight:700;color:#e6d6b8;line-height:1.15;white-space:nowrap}
 
 /* Bottom-Right Compact AAA Action Dock */
 .lb-right-dock{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;z-index:3;max-width:340px}
@@ -149,6 +160,23 @@ const lobby=(()=>{
     <div class="lb-title">महावीर</div>
     <div class="lb-score" id="lobbyScore" hidden></div>
    </div>
+   <button id="lbBossTopCard" aria-label="बॉस रैंक फाइट">
+    <div class="lb-boss-ico">
+     <svg viewBox="0 0 36 36" fill="none">
+      <path d="M8 6C5 10 5.5 16 10 18.5C8.5 15 9 11 11.5 8.5L8 6Z" fill="#ffcf6e"/>
+      <path d="M28 6C31 10 30.5 16 26 18.5C27.5 15 27 11 24.5 8.5L28 6Z" fill="#ffcf6e"/>
+      <path d="M11 14.5C11 10.5 14 8.5 18 8.5C22 8.5 25 10.5 25 14.5V22C25 26 22 29 18 29C14 29 11 26 11 22V14.5Z" fill="#2c2432" stroke="#f2ba54" stroke-width="1.5"/>
+      <circle cx="18" cy="13.5" r="2.3" fill="#ffe878" stroke="#ff9422" stroke-width="1"/>
+      <path d="M13.5 18.5L16.2 19.8L13.5 20.6Z" fill="#ffaa2c"/>
+      <path d="M22.5 18.5L19.8 19.8L22.5 20.6Z" fill="#ffaa2c"/>
+      <path d="M14.5 24.5L15.8 22.5L17 24.5H19L20.2 22.5L21.5 24.5" stroke="#fff0c8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+     </svg>
+    </div>
+    <div class="lb-boss-meta">
+     <div class="lb-boss-top"><span>बॉस रैंक</span><span class="lb-boss-badge" id="lbBossBadge">लाइव</span></div>
+     <div class="lb-boss-state" id="lbBossState">शिखर असुर · 2:30 चैलेंज</div>
+    </div>
+   </button>
    <div class="lb-left-dock">
     <div class="lb-left-row">
      <button class="lb-chip" id="lbGallery">किरदार</button>
@@ -158,7 +186,6 @@ const lobby=(()=>{
    </div>
    <div class="lb-right-dock">
     <div class="lb-modes-row">
-     <button class="lb-mode-pill" id="lbBossSoon">बॉस फाइट <small>जल्द</small></button>
      <button class="lb-mode-pill" id="lbRankSoon">रैंक फाइट <small>जल्द</small></button>
     </div>
     <button id="lbChapTrigger">
@@ -255,7 +282,7 @@ const lobby=(()=>{
   modal.querySelector('#cmPlayNow').onclick=()=>{toggleModal(false);launchSelected();};
 
   el.querySelector('#lbChapTrigger').onclick=()=>toggleModal(true);
-  el.querySelector('#lbBossSoon').onclick=()=>showToast('बॉस फाइट एरिना अगले अपडेट में जुड़ेगा!');
+  el.querySelector('#lbBossTopCard').onclick=()=>{toggleModal(false);cam.clearViewOffset();begin(11,false);};
   el.querySelector('#lbRankSoon').onclick=()=>showToast('रैंक फाइट एरिना अगले अपडेट में जुड़ेगा!');
   el.querySelector('#lbGallery').onclick=()=>$('viewModels')?.click();
   el.querySelector('#lbHelp').onclick=()=>$('help')?.click();
@@ -340,6 +367,22 @@ const lobby=(()=>{
    el.querySelector('#lbNorm').classList.toggle('on',!difficulty.hard);
    el.querySelector('#lbHard').classList.toggle('on',difficulty.hard);
   }
+  // Update live Boss Rank icon card state from separate Rank storage
+  try{
+   const br=JSON.parse(localStorage.getItem('mahaveerBossRankV1')||'{}');
+   const bScore=Number(br.bestScore)||0,bCyc=Number(br.bestCycles)||0;
+   const badge=el.querySelector('#lbBossBadge'),stEl=el.querySelector('#lbBossState');
+   if(badge&&stEl){
+    if(bScore>0){
+     const gr=bScore>=6000?'S रैंक':bScore>=3500?'A रैंक':bScore>=1500?'B रैंक':'C रैंक';
+     badge.textContent=gr;
+     stEl.textContent='सर्वश्रेष्ठ '+bScore.toLocaleString('en-IN')+' · चक्र '+bCyc;
+    }else{
+     badge.textContent='लाइव';
+     stEl.textContent='शिखर असुर · 2:30 चैलेंज';
+    }
+   }
+  }catch(_){}
  }
 
  function render(dt){
