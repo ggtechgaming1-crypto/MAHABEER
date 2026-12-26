@@ -121,6 +121,7 @@ function mountWeapon(weapon,socket){
 function pose(gait=false){
  if(hero.rollPivot)tumble.clear(hero)
  const h=hero
+ h.left.shoulder.position.set(-.39,.571,0);h.right.shoulder.position.set(.39,.571,0);
  const phase=move===6?thunder.age/.84:1-swing/duration
  windArt?.rig(h,phase)
  currentPose=motionAt(phase)
@@ -180,6 +181,25 @@ function pose(gait=false){
  else fitBoots(h)
  windArt?.foot(h,phase)
  if(dash>0)tumble.pose(h)
+ // Rest alignment: bring the middle elbow toward the torso and keep
+ // the forearm nearly vertical, matching the edited standing reference.
+ // Fade this change out fully before ordinary walking, and never affect weapons.
+ if(!swordOut&&!bowOut&&!move&&dash<=0&&!film.active&&!story.active&&!grabMove.active&&!agni.active&&!defeat.active){
+  const stand=1-ease(clamp(run/.45,0,1));
+  const relaxed=1-ease(clamp(run/.18,0,1));
+  h.left.shoulder.rotation.z=T.MathUtils.lerp(h.left.shoulder.rotation.z,-.06,relaxed);
+  h.right.shoulder.rotation.z=T.MathUtils.lerp(h.right.shoulder.rotation.z,.06,relaxed);
+  const elbowIn=.31*stand-.23*relaxed;
+  h.left.elbow.rotation.z+=elbowIn;
+  h.right.elbow.rotation.z-=elbowIn;
+ }
+ // Hand shapes are independent of the original sword/bow sockets.
+ const handMode= dash>0?'open':run>.45?'run':'idle';
+ const leftMode=bowOut?'bow':handMode;
+ const rightMode=archery.drawing?'draw':archery.follow>0?'release':swordOut?'sword':handMode;
+ const runningWrist=gait&&!swordOut&&!bowOut?veerGait.fastBlend():0;
+ if(!bowOut)mahaveerV10.setAnatomicalHand(h.left.hand,leftMode,null,1,true,runningWrist);
+ mahaveerV10.setAnatomicalHand(h.right.hand,rightMode,swordOut?h.blade:null,1,true,runningWrist);
 }
 const edgePath=new T.CatmullRomCurve3([],false,'catmullrom')
 const gripPath=new T.CatmullRomCurve3([],false,'catmullrom')
@@ -393,6 +413,8 @@ function reachHand(arm,point,pole,mix){
  elbow.quaternion.slerp(q.invert().multiply(end),mix)
 }
 const CHARGE_TIMING=Object.freeze({normal:.70,agni:1.40})
+// Bow hold uses an independent half-speed animation clock; sword charges stay unchanged.
+const BOW_HOLD_RATE=.5
 const archery={
  pending:null,drawing:false,queued:false,age:0,spoken:false,follow:0,rehold:0,zoom:0,hold:.38,full:CHARGE_TIMING.normal,
  start(){
@@ -419,9 +441,11 @@ const archery={
  },
  release(){
   if(!this.drawing||state!=='play')return
-  this.age=Math.max(this.age,(performance.now()-this.started)/1000)
+  const realAge=(performance.now()-this.started)/1000
+  this.age=Math.max(this.age,realAge*BOW_HOLD_RATE)
   this.released=true
-  if(this.age>=.26)this.launch(this.age>=this.full)
+  // Preserve the original quick-tap arrow timing, without granting a charged shot early.
+  if(this.age>=.26||realAge>=.26)this.launch(this.age>=this.full)
  },
  step(dt){
   if(this.pending&&(this.pending.remaining-=dt)<=0){
@@ -437,8 +461,9 @@ const archery={
    if(tapQueued&&this.drawing)this.released=true
   }
   if(!this.drawing)return
-  this.age=Math.max(this.age+dt,(performance.now()-this.started)/1000)
-  if(this.released){if(this.age>=.26)this.launch(false);return}
+  const realAge=(performance.now()-this.started)/1000
+  if(this.released){if(realAge>=.26||this.age>=.26)this.launch(false);else this.age+=dt;return}
+  this.age=Math.max(this.age+dt*BOW_HOLD_RATE,realAge*BOW_HOLD_RATE)
   if(this.age>=this.hold&&!this.spoken){
    this.spoken=true
    this.focus=nearest()
@@ -553,9 +578,18 @@ const archery={
    }
    h.chest.updateMatrix()
    const inv=h.chest.matrix.clone().invert()
+   // Scapular glide during the draw: shoulder moves outward/back, then smoothly resets.
+   h.right.shoulder.position.set(.39+.043*q,.571+.022*q,.025*q)
+   h.left.shoulder.position.set(-.39-.018*q,.571+.009*q,-.012*q)
    reachHand(h.left,new V(.042+tension,1.99+.58*lift+.077*kick+tension*.5,-1.073+.43*lift+.052*kick).applyMatrix4(inv),new V(-1,-1,0),q)
    const gradualDraw=drawing?ease(age/visualFull):0
-   reachHand(h.right,new V(.28-tension+.06*gradualDraw,2.08+.06*gradualDraw-.46*lift,-.78+.98*gradualDraw+.14*power+.58*(this.follow>0)-.46*lift+.16*fan+.26*recoil+.145*kick).applyMatrix4(inv),new V(1,.38,-1.35),q)
+   // Keep the draw elbow in a single outward/rearward plane, rather than flipping forward.
+   const drawTarget=new V(.28-tension+.06*gradualDraw,2.08+.06*gradualDraw-.46*lift,-.78+.98*gradualDraw+.14*power+.58*(this.follow>0)-.46*lift+.16*fan+.26*recoil+.145*kick).applyMatrix4(inv)
+   const pullPole=new V(.94,.14,.75).applyQuaternion(h.chest.quaternion.clone().invert())
+   const pullAxis=drawTarget.clone().sub(h.right.shoulder.position).normalize()
+   pullPole.addScaledVector(pullAxis,-pullPole.dot(pullAxis))
+   if(pullPole.lengthSq()<.035)pullPole.set(1,.12,.65).addScaledVector(pullAxis,-pullAxis.dot(new V(1,.12,.65)))
+   reachHand(h.right,drawTarget,pullPole.normalize(),q)
   }
   const held=bow.parent===h.left.hand
   if(held){
@@ -563,8 +597,14 @@ const archery={
    const inv=h.left.hand.getWorldQuaternion(new T.Quaternion()).invert()
    bow.quaternion.setFromEuler(new T.Euler(1.22*lift*q+.43*(1-q),.73*(1-q),.94*(1-q)+.12,'YXZ'))
    bow.quaternion.premultiply(inv.multiply(h.body.getWorldQuaternion(new T.Quaternion())))
+   mahaveerV10.setAnatomicalHand(h.left.hand,'bow',bow,1,true);
+   bow.updateWorldMatrix(true,false);
   }
-  const nock=drawing?bow.worldToLocal(h.right.hand.getWorldPosition(new V)):new V(0,.085,.23)
+  if(drawing)mahaveerV10.setAnatomicalHand(h.right.hand,'draw',null,1,true);
+  const finger=h.right.hand.userData.handRig?.bones[3]
+  const wristNock=h.right.hand.getWorldPosition(new V)
+  const fingerNock=finger?finger.localToWorld(new V(0,-.013,0)):wristNock
+  const nock=drawing?bow.worldToLocal(wristNock.clone().lerp(fingerNock,.24)):new V(0,.085,.23)
   const pull=new V(0,.085,.23).lerp(nock,drawing?ease((age-.04)/.14):0)
   arrow.visible=drawing&&q>.22
   if(scripted||sky){arrow.scale.set(1+power+1.65*fan,1+power+1.65*fan,1+.23*power+.62*fan)}

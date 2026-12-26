@@ -22,7 +22,7 @@ const lobby=(()=>{
   st.id='lobbyCss';
   st.textContent=`
 /* Full-screen transparent 3D Lobby over 100% live WebGL scene */
-#veil{background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 35%,rgba(6,8,14,.48) 100%)!important;display:block!important;padding:0!important;overflow:hidden!important}
+#veil:not([hidden]){background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 35%,rgba(6,8,14,.48) 100%)!important;display:block!important;padding:0!important;overflow:hidden!important}
 #veil>main,#veil>#chapters,#veil>#bridgeResume,#veil>#record{display:none!important}
 #lobbyRoot{position:relative;width:100%;height:100%;pointer-events:none;font-family:inherit;color:#f7edd8}
 #lobbyDragLayer{position:absolute;inset:0;pointer-events:auto;cursor:grab;touch-action:none}
