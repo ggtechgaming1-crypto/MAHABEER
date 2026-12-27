@@ -215,7 +215,7 @@ function pose(gait=false){
  const rightMode=archery.drawing?'draw':archery.follow>0?'release':swordOut?'sword':handMode;
  const runningWrist=gait&&!swordOut&&!bowOut?veerGait.fastBlend():0;
  if(!bowOut)mahaveerV10.setAnatomicalHand(h.left.hand,leftMode,null,1,true,runningWrist);
- mahaveerV10.setAnatomicalHand(h.right.hand,rightMode,swordOut?h.blade:null,1,true,runningWrist);
+ if(!archery.drawing)mahaveerV10.setAnatomicalHand(h.right.hand,rightMode,swordOut?h.blade:null,1,true,runningWrist);
 }
 const edgePath=new T.CatmullRomCurve3([],false,'catmullrom')
 const gripPath=new T.CatmullRomCurve3([],false,'catmullrom')
@@ -619,11 +619,14 @@ const archery={
    bow.updateWorldMatrix(true,false);
   }
   if(drawing)mahaveerV10.setAnatomicalHand(h.right.hand,'draw',null,1,true);
-  const finger=h.right.hand.userData.handRig?.bones[3]
-  const wristNock=h.right.hand.getWorldPosition(new V)
-  const fingerNock=finger?finger.localToWorld(new V(0,-.013,0)):wristNock
-  const nock=drawing?bow.worldToLocal(wristNock.clone().lerp(fingerNock,.24)):new V(0,.085,.23)
-  const pull=new V(0,.085,.23).lerp(nock,drawing?ease((age-.04)/.14):0)
+  const rig=h.right.hand.userData.handRig
+  const pull=new V(0,.085,.23)
+  if(drawing&&rig){
+   // Nest the rendered nock between the index and middle finger pads.
+   const index=rig.bones[3].localToWorld(rig.center.set(0,-.009,-.008))
+   const middle=rig.bones[6].localToWorld(rig.side.set(0,-.005,-.008))
+   pull.lerp(bow.worldToLocal(index.lerp(middle,.46)),ease((age-.04)/.14))
+  }
   arrow.visible=drawing&&q>.22
   if(scripted||sky){arrow.scale.set(1+power+1.65*fan,1+power+1.65*fan,1+.23*power+.62*fan)}
   else arrow.scale.set(1,1,1+.15*fan)

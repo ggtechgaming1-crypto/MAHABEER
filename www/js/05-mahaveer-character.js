@@ -545,7 +545,7 @@ const mahaveerV10 = (() => {
      Math.cos((u + v) * TAU * 11) * 0.15;
     const pore =
      (withArmHair ? .11 : .34) * Math.sin(x * 0.90) * Math.sin(y * 0.90) +
-     (rand() - 0.5) * (withArmHair ? .80 : .66);
+     (rand() - 0.5) * (withArmHair ? .72 : .61);
 
     // Photorealistic warm Indian wheatish-tan skin matching Mahaveer's face with subtle sun-kissed outer side
     const tanShift = Math.sin(u * TAU) * 6.2;
@@ -563,7 +563,7 @@ const mahaveerV10 = (() => {
     const hv = Math.max(0, Math.min(255, Math.round(128 + pore * 26 + mottle * 7)));
     hd[p] = hd[p + 1] = hd[p + 2] = hv; hd[p + 3] = 255;
 
-    const rv = Math.max(0, Math.min(255, Math.round(((withArmHair ? .61 : .55) - mottle * 0.05 - pore * 0.045) * 255)));
+    const rv = Math.max(0, Math.min(255, Math.round(((withArmHair ? .71 : .66) - mottle * 0.042 - pore * 0.038) * 255)));
     rd[p] = rd[p + 1] = rd[p + 2] = rv; rd[p + 3] = 255;
    }
   }
@@ -754,7 +754,7 @@ const mahaveerV10 = (() => {
   bareSkinArm.map = armSkinTex.map;
   bareSkinArm.normalMap = armSkinTex.normalMap;
   bareSkinArm.roughnessMap = armSkinTex.roughnessMap;
-  bareSkinArm.normalScale = new T.Vector2(0.68, 0.68);
+  bareSkinArm.normalScale = new T.Vector2(0.51, 0.51);
   bareSkinArm.roughness = .92; bareSkinArm.metalness = 0;
   bareSkinArm.vertexColors = true;
 
@@ -1099,7 +1099,7 @@ const mahaveerV10 = (() => {
      const ovalX = 0.95 + 0.06 * bell(uY, 0.22, 0.15) * upperMask + 0.13 * wristFlat;
      const ovalZ = 1.05 * upperMask + 1.0 * (1 - upperMask) - 0.20 * wristFlat;
 
-     const rad = Math.max(0.001, (r+upperDelta+olecranon+epicondyle+cubitalDip+lowerDelta)*capScale);
+     const rad = Math.max(0.001, (r+upperDelta+olecranon+epicondyle+cubitalDip+lowerDelta)*capScale*(1-.22*smooth(-.794,-.828,y)));
      const x = cx + rad * ca * ovalX;
      const z = cz + rad * sa * ovalZ;
      pos.push(x, y, z);
@@ -1115,7 +1115,7 @@ const mahaveerV10 = (() => {
        + .34*(deltLat+bicep+brachio));
      colors.push(ao,ao*.995,ao*.990);
 
-     const wWrist=.88*smooth(-0.770,-0.826,y);
+     const wWrist=smooth(-.751,-.823,y);
      // Anchor the inner cap under the armhole. The outer deltoid is free to rotate.
      const clavicle=(1-smooth(.022,.23,v))*(.28+.68*med);
      skinIdx.push(0, 1, 2, 3);
@@ -1154,18 +1154,50 @@ const mahaveerV10 = (() => {
   const data=MAHAVEER_HAND_MESH,mirror=-s;
   const geo=form('mahaveerHandAnatomical_'+s,()=>{
    const g=new T.BufferGeometry(),pos=data.positions.slice(),ix=data.indices.slice();
-   for(let i=0;i<pos.length;i+=3)pos[i]*=mirror;
+   // Shape the existing surface in bind space. Keep each nail plate and
+   // the original 16-bone layout attached to its own distal phalanx.
+   const colors=data.colors.slice();
+   for(let i=0;i<pos.length;i+=3){
+    const x=pos[i],y=pos[i+1],z=pos[i+2];
+    const cuff=1-.38*smooth(.005,.036,y);
+    pos[i]=x*mirror*cuff;
+    pos[i+2]=z*cuff;
+    const nail=colors[i+1]>1.10;
+    if(nail){
+     colors[i]*=.93;colors[i+1]*=.91;colors[i+2]*=.92;
+     continue;
+    }
+    const back=smooth(.001,.015,z);
+    let ridge=0,knuckle=0,fold=0;
+    for(let k=1;k<=10;k+=3){
+     const p=data.bones[k].p;
+     const line=p[0]*(.54+.46*smooth(.008,.098,-y));
+     ridge+=bell(x,line,.005)*bell(y,-.057,.042);
+     knuckle+=bell(x,p[0],.012)*bell(y,p[1],.012);
+     for(let j=k+1;j<=k+2;j++){
+      const joint=data.bones[j].p;
+      fold+=bell(x,joint[0],.013)*bell(y,joint[1],.003);
+     }
+    }
+    pos[i+2]+=back*(.0015*ridge+.0026*knuckle-.00045*fold);
+    // Raised thenar pad on the palm, slight warmth over the joints.
+    pos[i+2]-=.0016*bell(x,-.035,.02)*bell(y,-.042,.018)*smooth(0,-.02,z);
+    const shade=1-.066*fold-.032*ridge;
+    colors[i]*=shade+.032*knuckle;
+    colors[i+1]*=shade-.035*knuckle;
+    colors[i+2]*=shade-.044*knuckle;
+   }
    if(mirror<0)for(let i=0;i<ix.length;i+=3){const q=ix[i+1];ix[i+1]=ix[i+2];ix[i+2]=q}
    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
    g.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));
-   g.setAttribute('color',new T.Float32BufferAttribute(data.colors,3));
+   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
    g.setAttribute('skinIndex',new T.Uint16BufferAttribute(data.skinIndices,4));
    const weights=data.skinWeights.slice();
    for(let i=0;i<weights.length;i+=4){let sum=weights[i]+weights[i+1]+weights[i+2]+weights[i+3];for(let j=0;j<4;j++)weights[i+j]/=sum}
    g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));g.setIndex(ix);g.computeVertexNormals();
    return g;
   });
-  const skin=materials().bareSkin.clone();skin.vertexColors=true;skin.normalScale.set(.12,.12);
+  const skin=materials().bareSkin.clone();skin.vertexColors=true;skin.normalScale.set(.31,.31);skin.metalness=0;
   if(!buildBareHand.skinMap)buildBareHand.skinMap=texture(256,256,(ctx,w,h)=>{
    const rand=seeded(780),im=ctx.createImageData(w,h);
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -1173,7 +1205,7 @@ const mahaveerV10 = (() => {
     im.data[i]=160+n;im.data[i+1]=109+n*.75;im.data[i+2]=81+n*.6;im.data[i+3]=255;
    }ctx.putImageData(im,0,0);
   });
-  skin.map=buildBareHand.skinMap;skin.roughness=.87;
+  skin.map=buildBareHand.skinMap;skin.roughness=.96;
 
   const wrist=group(hand);wrist.name='AnatomicalWrist';
   const bones=data.bones.map(b=>{const ob=new T.Bone();ob.name=b.name;return ob});
@@ -1185,28 +1217,35 @@ const mahaveerV10 = (() => {
   const mesh=new T.SkinnedMesh(geo,skin);mesh.name='Mahaveer_AnatomicalHand';mesh.frustumCulled=false;
   mesh.castShadow=mesh.receiveShadow=true;wrist.add(mesh);
   wrist.updateWorldMatrix(true,true);mesh.bind(new T.Skeleton(bones));
-  const rig={wrist,bones,mesh,s,mirror,mode:'idle',axis:new V(1,0,0)};
+  const rig={wrist,bones,mesh,s,mirror,mode:'idle',axis:new V(1,0,0),
+   side:new V(),along:new V(),back:new V(),basis:new T.Matrix4(),
+   neutral:new T.Quaternion(),orientation:new T.Quaternion(),tilt:new T.Euler(),
+   center:new V()};
   hand.userData.handRig=rig;
   setAnatomicalHand(hand,'idle',null,1);
  }
+  const patterns={
+   idle:[[.15,.26,.14],[.21,.32,.19],[.26,.39,.21],[.33,.45,.24]],
+   run:[[.48,.68,.35],[.53,.75,.40],[.58,.83,.44],[.65,.88,.48]],
+   sword:[[.48,.66,.40],[.57,.74,.36],[.54,.72,.40],[.45,.59,.33]],
+   bow:[[.48,.66,.40],[.57,.74,.36],[.54,.72,.40],[.45,.59,.33]],
+   draw:[[.56,1.18,.79],[.66,1.28,.86],[.70,1.30,.88],[.54,.73,.47]],
+   release:[[.12,.28,.14],[.15,.32,.17],[.20,.39,.21],[.28,.45,.24]],
+   open:[[.02,.05,.02],[.04,.07,.03],[.07,.11,.05],[.12,.18,.08]]
+  };
+ const thumbGrip=[.17,.45,.31],thumbDraw=[.35,.47,.30],thumbOpen=[.02,.05,.05],thumbRest=[.19,.25,.14];
  // Poses use independent proximal, middle and distal phalanges and opposable thumb.
  // The original wrist/weapon socket is kept intact for all gameplay and cinematics.
  function setAnatomicalHand(hand,mode,weapon=null,blend=1,animate=false,fastRun=0) {
   const rig=hand.userData.handRig;if(!rig)return;
   const {wrist,bones,s,mirror}=rig, grip=mode==='sword'||mode==='bow', draw=mode==='draw';
-  const patterns={
-   idle:[[.30,.40,.25],[.34,.48,.29],[.40,.54,.34],[.46,.61,.39]],
-   run:[[.48,.68,.35],[.53,.75,.40],[.58,.83,.44],[.65,.88,.48]],
-   sword:[[.43,.96,.82],[.48,1.02,.87],[.55,1.08,.90],[.63,1.16,.95]],
-   bow:[[.45,.98,.84],[.49,1.04,.88],[.56,1.10,.92],[.64,1.18,.96]],
-   draw:[[.56,1.18,.79],[.66,1.28,.86],[.70,1.30,.88],[.54,.73,.47]],
-   release:[[.12,.28,.14],[.15,.32,.17],[.20,.39,.21],[.28,.45,.24]],
-   open:[[.02,.05,.02],[.04,.07,.03],[.07,.11,.05],[.12,.18,.08]]
-  };
+
   const angles=patterns[mode]||patterns.idle;
   const q=clamp(blend,0,1);
   const now=performance.now(),dt=clamp((now-(rig.lastTime??now))/1000,0,.05);rig.lastTime=now;
-  const mix=animate?Math.max(.12,1-Math.exp(-dt*22)):1;
+  // A switched socket is already carrying the weapon on this frame.
+  // Meet its wrapping immediately, then relax continuously on release.
+  const mix=animate&&!grip?1-Math.exp(-dt*25):1;
   const bend=(bone,x,y,z)=>{bone.rotation.x+=(x-bone.rotation.x)*mix;bone.rotation.y+=(y-bone.rotation.y)*mix;bone.rotation.z+=(z-bone.rotation.z)*mix;};
 
   for(let i=0;i<4;i++){
@@ -1215,30 +1254,30 @@ const mahaveerV10 = (() => {
    bend(bones[k+1],angles[i][1]*q,0,0);
    bend(bones[k+2],angles[i][2]*q,0,0);
   }
-  const thumb=grip?[.38,.48,.42]:draw?[.35,.47,.30]:mode==='open'?[.02,.05,.05]:[.24,.31,.18];
-  bend(bones[13],thumb[0]*q,mirror*.12,mirror*(grip?.43:draw?.28:.10)*q);
-  bend(bones[14],thumb[1]*q,0,mirror*(grip?.42:.12)*q);
-  bend(bones[15],thumb[2]*q,0,mirror*(grip?.20:.04)*q);
-  // Wrist is a visual rig, not the gameplay attachment. Keep it connected to the forearm.
-  const neutral=new T.Quaternion().setFromEuler(new T.Euler(mode==='run'?.12:draw?-.12:mode==='release'?-.22:.035,mode==='idle'?s*PI*.48:mode==='run'?s*PI*.46*fastRun:0,s*(mode==='run'?.045:.025)));
-  let goal=neutral,offset=new V(0,0,0);
+  const thumb=grip?thumbGrip:draw?thumbDraw:mode==='open'?thumbOpen:thumbRest;
+  bend(bones[13],thumb[0]*q,mirror*(grip?-.81:.12),mirror*(grip?-.79:draw?.28:.10)*q);
+  bend(bones[14],thumb[1]*q,0,mirror*(grip?-.20:.12)*q);
+  bend(bones[15],thumb[2]*q,0,mirror*(grip?.13:.04)*q);
+  const neutral=rig.neutral.setFromEuler(rig.tilt.set(mode==='run'?.12:draw?-.12:mode==='release'?-.22:.035,
+    mode==='idle'?s*PI*.48:mode==='run'?s*PI*(.48-.035*fastRun):0,s*(mode==='run'?.045:.025)));
   if(grip&&weapon){
-   // Align the fingers across the hilt, preserving the weapon's world rotation.
-   const x=new V(0,1,0).applyQuaternion(weapon.quaternion).normalize();
-   if(x.dot(rig.mode===mode?rig.axis:new V(1,0,0))<0)x.negate();
+   const x=rig.side.set(0,1,0).applyQuaternion(weapon.quaternion).normalize();
+   if((rig.mode===mode?x.dot(rig.axis):x.x)<0)x.negate();
    rig.axis.copy(x);
-   const y=new V(0,1,0).addScaledVector(x,-x.y);
+   const y=rig.along.set(0,1,0).addScaledVector(x,-x.y);
    if(y.lengthSq()<.06)y.set(0,0,1).addScaledVector(x,-x.z);
-   y.normalize();const z=new V().crossVectors(x,y).normalize();
-   goal=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
-   // Exact hilt-axis alignment, anchored at the wrist with a skin-weighted transition.
-   offset.set(0,0,0);
+   y.normalize();
+   rig.back.crossVectors(x,y).normalize();
+   rig.orientation.setFromRotationMatrix(rig.basis.makeBasis(x,y,rig.back));
+   wrist.quaternion.copy(neutral).slerp(rig.orientation,q);
+   // Palm pad rests against the outer winding, with the thumb opposed.
+   // The sword, projectile and bow sockets keep their authored transforms.
+   wrist.position.set(0,0,.0128*q).applyQuaternion(wrist.quaternion);
+   weapon.position.set(0,-.084,-.065).applyQuaternion(wrist.quaternion);
+  }else{
+   wrist.quaternion.slerp(neutral,mix);
+   wrist.position.multiplyScalar(1-mix);
   }
-  if(grip)wrist.quaternion.copy(neutral).slerp(goal,q);else wrist.quaternion.slerp(neutral,mix);
-  wrist.position.copy(offset.multiplyScalar(q));
-  // Move only the visual mount from the old wrist-center to the palm contact.
-  // All hilt orientation, animation timing, attack damage and the nock solver are unchanged.
-  if(grip&&weapon)weapon.position.set(0,-.084,-.065).applyQuaternion(wrist.quaternion);
   rig.mode=mode;
  }
 

@@ -23,8 +23,20 @@ await ev(`muted=true;chargeLesson.init();chargeLesson.index=chargeLesson.steps.l
 window.sim=(n)=>{for(let i=0;i<n;i++){ms+=10;t+=.01;control(.01);stepEffects(.01)}}
 window.resetHero=()=>{begin(0);arrival=0;immune=100;hero.p.set(0,0,7);hero.body.rotation.y=0;focus.copy(hero.p);t=2;ms=2000;jx=jz=0;moveVel.set(0,0,0);pose()}
 resetHero()
+window.gripRadius=(arm,w)=>{
+ hero.root.updateMatrixWorld(true)
+ const m=arm.hand.userData.handRig.mesh,inv=w.matrixWorld.clone().invert()
+ const v=new V()
+ let min=1
+ for(let i=0;i<m.geometry.attributes.position.count;i++){
+  m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld).applyMatrix4(inv)
+  min=Math.min(min,Math.hypot(v.x,v.z))
+ }
+ return min
+}
 window.viewRig=(yaw,centerY,d,offset=0,normal=false)=>{
  const v=hero.p.clone();v.x+=offset;v.y+=centerY
+ if(centerY<0)(centerY===-1?hero.blade:centerY===-2?hero.bow:hero.right.hand.userData.handRig.bones[3]).getWorldPosition(v)
  if(normal)camera(.016);else{
  cam.clearViewOffset();cam.position.copy(v).add(new V(d*Math.sin(yaw),.055*d,-d*Math.cos(yaw)));cam.lookAt(v)
  }
@@ -56,10 +68,17 @@ await snap('play',[0,0,0,0,true],false)
 await ev('resetHero();press("KeyJ");release("KeyJ");sim(14)')
 await ok('hero.blade.parent===hero.right.hand')
 await snap('sword',[.63,1.65,2.25])
+await snap('swordGrip',[.79,-1,.56])
+const sword=await ev('gripRadius(hero.right,hero.blade)')
 await ev('sim(118);press("KeyK");sim(125)')
 await ok('chargeLesson.allows("KeyK")')
 await ok('archery.drawing&&hero.bow.parent===hero.left.hand')
 await snap('draw',[1.17,1.77,2.24])
+await snap('bowGrip',[-.78,-2,.56])
+await snap('nock',[1.5,-3,.62])
+const bow=await ev('gripRadius(hero.left,hero.bow)')
+console.log('RIG contact',sword,bow)
+if(!process.env.BASE)assert(sword>.0534&&sword<.055&&bow>.052&&bow<.055)
 await ok('!graphicsLost&&r.getContext().getError()===0')
 assert.deepEqual(errors,[])
 console.log('PASS lobby, landscape game, moving hero and weapon poses')
