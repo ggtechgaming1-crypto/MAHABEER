@@ -1,0 +1,46 @@
+// Off-line test of the Capacitor web assets. Nothing here ships in www.
+const {chromium}=require('playwright-core'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const dir=process.env.CAPTURE||'captures';fs.mkdirSync(dir,{recursive:true})
+;(async()=>{
+const b=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--disable-accelerated-2d-canvas','--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+try{
+const p=await b.newPage({viewport:{width:960,height:540},isMobile:true,hasTouch:true,deviceScaleFactor:1,offline:true})
+const errors=[]
+p.on('pageerror',e=>{errors.push(e.message);console.log('page error',e.stack.slice(0,420))})
+p.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,300));console.log('browser error',m.text().slice(0,300))}})
+await p.route('**/*',req=>{
+ const u=new URL(req.request().url())
+ if(u.hostname!=='localhost'){errors.push(u.hostname);return req.abort()}
+ const file=path.join(process.env.BASE?'original/www':'www',u.pathname)
+ if(!fs.existsSync(file))return req.fulfill({status:404,body:''})
+ return req.fulfill({path:file})
+})
+await p.addInitScript(()=>{let seed=213451;Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);window.requestAnimationFrame=()=>0;window.wallNow=performance.now.bind(performance);window.ms=0;performance.now=()=>ms})
+await p.goto('http://localhost/index.html',{timeout:240000})
+const ev=s=>p.evaluate(s)
+const ok=async s=>{if(!await ev(s))throw Error(s)}
+const phase=+process.env.PHASE,sharp=require("sharp")
+await ev(`muted=true;chargeLesson.init();chargeLesson.index=chargeLesson.steps.length;lobby.render(.016);
+gameSettings.graphics='high';gameSettings.apply();muted=true
+`)
+async function shotStage(id,tag=''){
+ const info=await ev(`(()=>{
+ begin(${id});immune=200;arrival=0;t=4;ms=4000;shake=0
+ focus.copy(hero.p);camSmoothPos=camSmoothLook=null;pose();display()
+ for(let k=0;k<24;k++)camera(.033)
+ breeze(.016,t);detailLight(t);r.render(scene,cam)
+ return [place,state,r.info.render.calls,r.info.render.triangles,r.domElement.width,r.getContext().getContextAttributes().antialias]
+ })()`)
+ console.log('VIEW',id,...info)
+ const buf=await p.screenshot({type:'jpeg',quality:90,timeout:45000})
+ const name='stage'+id+tag
+ fs.writeFileSync(dir+'/'+name+'.jpg',buf)
+ const jpg=(await sharp(buf).resize(phase===5?720:480).jpeg({quality:76}).toBuffer()).toString('base64')
+ for(let i=0;i<jpg.length;i+=5000)console.log('PROOF_'+name+' '+jpg.slice(i,i+5000))
+ await ok('!graphicsLost&&r.getContext().getError()===0')
+}
+for(const id of (phase===4?[0,1,2,3,4,5,6,7,8,9,10,11]:[0]))await shotStage(id)
+console.log('ADAPT',await ev(`(()=>{sizeBuffer(1900,1000);const a=r.domElement.width;for(let i=0;i<15;i++)adaptQuality(.045);sizeBuffer(1900,1000);const b=r.domElement.width;resize();return [a,b,quality]})()`))
+assert.deepEqual(errors,[])
+}finally{await b.close()}
+})().catch(e=>{console.error(e.stack.slice(0,900));process.exitCode=1})

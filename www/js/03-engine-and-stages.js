@@ -1,5 +1,5 @@
 const handheld=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
-const T=THREE,$=id=>document.getElementById(id),scene=new T.Scene,cam=new T.PerspectiveCamera(48,1,.05,165),r=new T.WebGLRenderer({antialias:!handheld,powerPreference:handheld?'default':'high-performance'}),{sin,cos,PI,random,hypot}=Math
+const T=THREE,$=id=>document.getElementById(id),scene=new T.Scene,cam=new T.PerspectiveCamera(48,1,.05,165),r=new T.WebGLRenderer({antialias:true,powerPreference:handheld?'default':'high-performance'}),{sin,cos,PI,random,hypot}=Math
 r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.12;r.outputColorSpace=T.SRGBColorSpace
 const clamp=T.MathUtils.clamp,TAU=PI*2
 document.body.prepend(r.domElement)
@@ -93,11 +93,10 @@ valley.colorSpace=T.SRGBColorSpace
 let place=-1
 // Change just the 3D drawing buffer. Text and controls keep native CSS sizing.
 let intermediatePose=false,quality=1,slowFrames=0,fastFrames=0
-function sizeBuffer(w,h){
- const gs=window.gameSettings
+function sizeBuffer(w,h,gs=window.gameSettings){
  const preset=gs?gs.graphics:(handheld?'medium':'high')
- const maxDpr=preset==='low'?1.0:preset==='medium'?1.35:1.85
- const budget=preset==='low'?600000:preset==='medium'?920000:(handheld?1650000:2400000)
+ const maxDpr=preset==='low'?1.0:preset==='medium'?1.35:2.25
+ const budget=preset==='low'?600000:preset==='medium'?920000:(handheld?2240000:3200000)
  const ratio=Math.min(devicePixelRatio,maxDpr,Math.sqrt(budget/(w*h)))*quality
  r.setDrawingBufferSize(w,h,ratio)
  r.domElement.style.width=w+'px';r.domElement.style.height=h+'px'

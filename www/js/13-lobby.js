@@ -468,7 +468,7 @@ const gameSettings=(()=>{
     if(light.shadow.map){light.shadow.map.dispose();light.shadow.map=null}
    }
   }
-  if(typeof sizeBuffer==='function')sizeBuffer(innerWidth,innerHeight)
+  if(typeof sizeBuffer==='function')sizeBuffer(innerWidth,innerHeight,cfg)
 
   // 2. Audio Mute & Music Volume
   if(typeof muted!=='undefined'&&muted!==cfg.muted){

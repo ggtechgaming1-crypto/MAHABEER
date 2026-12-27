@@ -15,3 +15,7 @@ Plan created. Next phase 1. If interrupted, use the last commit and its GitHub A
 
 ## Asset sources
 Original repository assets plus locally generated procedural detail. No third-party files added.
+
+### Phase 1
+Enable mobile MSAA and raise the High cap to 2.25 DPR and 2.24 MP on mobile. Use the saved preset at first apply. Preserve adaptive scaling.
+V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
