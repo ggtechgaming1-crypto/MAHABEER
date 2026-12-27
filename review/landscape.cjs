@@ -176,7 +176,7 @@ if(!process.env.BASE){
   fs.writeFileSync('frames/'+String(i).padStart(3,'0')+'.jpg',Buffer.from(data,'base64'))
  }
  const {execFileSync}=require('node:child_process')
- execFileSync(path.join(__dirname,'node_modules/@ffmpeg-installer/linux-x64/ffmpeg'),['-hide_banner','-loglevel','error','-framerate','25/2','-i','frames/%03d.jpg','-pix_fmt','yuv420p','-vcodec','libx264','-crf','17','-movflags','+faststart','-an','captures/Mahaveer-motion.mp4'])
+ execFileSync(path.join(__dirname,'node_modules/@ffmpeg-installer/linux-x64/ffmpeg'),['-hide_banner','-loglevel','error','-framerate','25/2','-i','frames/%03d.jpg','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-pix_fmt','yuv420p','-vcodec','libx264','-crf','17','-movflags','+faststart','-an','captures/Mahaveer-motion.mp4'])
  console.log('PASS fixed-step in-game clip',fs.statSync('captures/Mahaveer-motion.mp4').size)
 }
 await ok('!graphicsLost&&r.getContext().getError()===0')

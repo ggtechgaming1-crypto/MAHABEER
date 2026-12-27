@@ -118,6 +118,25 @@ function mountWeapon(weapon,socket){
  weapon.position.set(0,0,0)
  weapon.quaternion.identity()
 }
+// The scarf has a fixed closed cross section. Differentiate the strip
+// directly using its two neighbours in each direction. No per-frame
+// triangle traversal, scratch vectors or normal-buffer clearing.
+function stoleNormals(geometry,cols){
+ const p=geometry.attributes.position.array,normal=geometry.attributes.normal
+ const n=normal.array,width=3*cols,end=p.length-width
+ for(let row=0;row<=end;row+=width){
+  const back=row===0?0:width,forward=row===end?0:width
+  for(let k=0;k<width;k+=3){
+   const i=row+k,left=k===0?i+width-3:i-3,right=k===width-3?row:i+3
+   const ax=p[right]-p[left],ay=p[right+1]-p[left+1],az=p[right+2]-p[left+2]
+   const bx=p[i+forward]-p[i-back],by=p[i+forward+1]-p[i-back+1],bz=p[i+forward+2]-p[i-back+2]
+   const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx
+   const scale=1/Math.sqrt(x*x+y*y+z*z+1e-20)
+   n[i]=x*scale;n[i+1]=y*scale;n[i+2]=z*scale
+  }
+ }
+ normal.needsUpdate=true
+}
 // Small final slide into the keeper is visual only. Detach immediately on input.
 function equip(weapon,hand,socket,held){
  if(held){mountWeapon(weapon,hand);return}
@@ -162,7 +181,7 @@ function pose(gait=false){
  })
  // Both root sections lie inside the collar. Ease into free motion only
  // after clearing the left shoulder and the high limb of the bow.
- for(let j=0;j<h.tails.length;j++){
+ if(!intermediatePose)for(let j=0;j<h.tails.length;j++){
   const panel=h.tails[j],attr=panel.geometry.attributes.position,section=panel.userData.section
   for(let i=0;i<=24;i++){
    const u=i/24,seat=ease(u/.195),loose=ease((u-.105)/.37)
@@ -179,7 +198,7 @@ function pose(gait=false){
    }
   }
   attr.needsUpdate=true
-  if(!intermediatePose)panel.geometry.computeVertexNormals()
+  stoleNormals(panel.geometry,section.length)
  }
  const swordOut=swing>0||thunder.posing||arsenal.wait>0||arsenal.held
  const bowOut=rain.casting||archery.drawing||archery.follow>0||shot>0

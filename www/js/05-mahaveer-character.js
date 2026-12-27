@@ -1496,6 +1496,7 @@ function stolePanel(chest,mat) {
   idx.push(a-cols,b-cols,a,b-cols,b,a)
  }
  geometry.setAttribute('position',pos.setUsage(T.DynamicDrawUsage))
+ geometry.setAttribute('normal',new T.BufferAttribute(new Float32Array(pos.array.length),3).setUsage(T.DynamicDrawUsage))
  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
  geometry.setIndex(idx)
  const o=piece(chest,mat,geometry,0,0,0)
