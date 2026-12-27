@@ -185,13 +185,29 @@ function pose(gait=false){
  // the forearm nearly vertical, matching the edited standing reference.
  // Fade this change out fully before ordinary walking, and never affect weapons.
  if(!swordOut&&!bowOut&&!move&&dash<=0&&!film.active&&!story.active&&!grabMove.active&&!agni.active&&!defeat.active){
-  const stand=1-ease(clamp(run/.45,0,1));
-  const relaxed=1-ease(clamp(run/.18,0,1));
-  h.left.shoulder.rotation.z=T.MathUtils.lerp(h.left.shoulder.rotation.z,-.06,relaxed);
-  h.right.shoulder.rotation.z=T.MathUtils.lerp(h.right.shoulder.rotation.z,.06,relaxed);
-  const elbowIn=.31*stand-.23*relaxed;
-  h.left.elbow.rotation.z+=elbowIn;
-  h.right.elbow.rotation.z-=elbowIn;
+  const relaxed=1-ease(clamp(run/.32,0,1));
+  for(let i=0;i<2;i++){
+   const side=i?1:-1,arm=i?h.right:h.left;
+   arm.shoulder.rotation.z=T.MathUtils.lerp(arm.shoulder.rotation.z,side*.076,relaxed);
+   arm.elbow.rotation.z-=side*.105*relaxed;
+   if(!gait){
+    arm.shoulder.rotation.x-=relaxed*(.115+.008*breath);
+    arm.elbow.rotation.x-=relaxed*(.048-.013*side);
+   }
+  }
+  if(!gait&&state==='play'){
+   // Small contrapposto with a quiet sternum. Never translate the root.
+   const shift=(.011+.004*sin(t*1.45))*relaxed;
+   h.chest.position.x+=shift;h.chest.position.y-=.011*breath*relaxed;
+   h.chest.rotation.z-=shift*.74;
+   for(const leg of h.legs){
+    leg.thigh.position.x+=shift;
+    leg.thigh.rotation.z-=shift*.87;
+    leg.thigh.rotation.x-=.018*leg.s*relaxed;
+    leg.knee.rotation.x+=.036*leg.s*relaxed;
+   }
+   fitBoots(h);
+  }
  }
  // Hand shapes are independent of the original sword/bow sockets.
  const handMode= dash>0?'open':run>.45?'run':'idle';

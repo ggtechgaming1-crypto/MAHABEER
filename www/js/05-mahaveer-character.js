@@ -142,8 +142,16 @@ function veerLeg(body,s){
  const m=veerFinish
  const thigh=group(body,.153*s,1.305,.046*s),knee=group(thigh,0,-.625)
  const foot=group(knee,0,-.528)
- sculpt(thigh,m.pants,[[-.65,.077,.087],[-.591,.089,.099],[-.549,.116,.122],[-.528,.096,.105],[-.482,.111,.109],[-.459,.102,.107],[-.358,.126,.13],[-.25,.132,.145],[-.192,.153,.163],[-.159,.14,.149],[-.024,.153,.162],[.044,.142,.156]],.054)
- sculpt(knee,m.boot,[[-.588,.078,.086],[-.52,.078,.076],[-.421,.084,.094],[-.327,.094,.101],[-.22,.107,.132,.019],[-.112,.103,.117,.011],[-.05,.09,.098],[.061,.079,.082]],.045)
+ // Cloth tension follows the quadriceps, patella and calf.
+ sculpt(thigh,m.pants,[
+  [-.666,.077,.082],[-.616,.093,.108,-.007],[-.564,.103,.117,-.009],
+  [-.526,.105,.113,-.006],[-.487,.112,.12,-.003],[-.452,.116,.122],
+  [-.365,.124,.13,-.004],[-.294,.131,.141,-.006],[-.21,.146,.158,-.006,.004*s],
+  [-.144,.15,.164,.002,.004*s],[-.06,.151,.171,.016],[.016,.144,.155,.013],
+  [.065,.124,.14,.006]],.04)
+ sculpt(knee,m.boot,[[-.588,.078,.086],[-.52,.078,.076],[-.421,.084,.094],
+  [-.33,.09,.102,.006],[-.257,.101,.121,.016,.003*s],[-.187,.108,.129,.021,.004*s],
+  [-.12,.106,.12,.015],[-.057,.095,.103,.004],[.066,.085,.09]],.032)
  for(let y of [-.413,-.47])sculpt(knee,m.strap,[[y-.023,.089,.092],[y+.023,.092,.103]])
  sculpt(foot,m.boot,[[-.127,.091,.178,-.064],[-.112,.098,.189,-.066],[-.071,.096,.175,-.058],[-.046,.089,.158,-.037],[-.011,.083,.111,-.015],[.037,.082,.085],[.059,.078,.083]],.043)
  sculpt(foot,m.black,[[-.147,.089,.18,-.066],[-.132,.098,.192,-.066],[-.108,.098,.192,-.066]],.01)
@@ -765,9 +773,9 @@ const mahaveerV10 = (() => {
   const y = 0.148 + v * 0.548 + frontHemDrop;
 
   let rx =
-   0.222
-   + 0.024 * smooth(0.0, 0.32, v)
-   + 0.078 * smooth(0.28, 0.68, v)
+   0.230
+   + 0.025 * smooth(0.0, 0.40, v)
+   + 0.069 * smooth(0.21, 0.72, v)
    - 0.048 * smooth(0.76, 1.0, v);
   rx += 0.016 * bell(v, 0.64, 0.20) * Math.pow(absSa, 1.4);
 
@@ -1007,21 +1015,11 @@ const mahaveerV10 = (() => {
     const v = j / ys; // 0 = top of deltoid slope, ~0.55 = elbow pivot (-0.399), 1 = wrist (-0.816)
     const y = yTop + (yBot - yTop) * v;
 
-    // Smooth organic shoulder dome closure at top & clean wrist cap at bottom (gentle anatomical acromion slope)
-    let capScale = 1.0;
-    if (v < 0.19) {
-     const t = v / 0.19;
-     capScale = Math.pow(Math.sin(t * Math.PI * 0.5), 0.72); // smooth natural shoulder slope, zero pinched seam!
-    } else if (v > 0.985) {
-     capScale = 1.0; // wrist blends into the matching continuous hand radius
-    }
-
-    // Deep medial-clavicular tuck so shoulder merges seamlessly into torso/cuirass armhole (eliminates stuck-on gap)
-    const cx = -s * 0.094 * Math.pow(1 - smooth(0.0, 0.32, v), 1.32);
-    const cz = -0.006 * bell(v, 0.28, 0.18);
-
-    // Smooth 2-bone elbow skinning weights centered right at y = -0.399
-    const wLower = smooth(-0.335, -0.465, y);
+    // Wide clavicular origin, rounded outer cap, long deltoid insertion.
+    const capScale = Math.sqrt(1 - Math.pow(Math.max(0,1-v/.14),2));
+    const cx = -s*(.104*(1-smooth(0,.208,v))+.009*bell(v,.32,.13));
+    const cz = -.006*bell(v,.28,.18)+.005*bell(v,.46,.086);
+    const wLower = smooth(-.308,-.490,y);
     const wUpper = 1.0 - wLower;
 
     // Normalized upper-arm coordinate uY in [0,1] (deltoid->elbow) and forearm fY in [0,1] (elbow->wrist)
@@ -1042,36 +1040,35 @@ const mahaveerV10 = (() => {
 
      // Base skeletal radius profile: broad shoulder -> muscular upper arm -> trim elbow -> strong upper forearm -> lean wrist
      let r =
-      0.072 * (1 - smooth(0.08, 0.54, v))
-      + 0.062 * (smooth(0.08, 0.54, v) - smooth(0.56, 0.96, v))
-      + 0.043 * smooth(0.56, 0.96, v);
+      .063+.020*(1-smooth(.14,.52,v))+.008*bell(v,.355,.105)
+      +.005*bell(v,.69,.095)-.020*smooth(.645,.96,v);
 
      // --- UPPER ARM ANATOMY (uY in 0..1) ---
      const upperMask = 1 - smooth(-0.35, -0.44, y);
      // 1. Deltoid (natural rounded athletic shoulder flowing seamlessly out of trapezius/chest)
-     const deltLat  = 0.033 * bell(uY, 0.25, 0.175) * Math.pow(lat, 1.15);
+     const deltLat  = 0.026 * bell(uY, 0.227, 0.197) * Math.pow(lat, 1.15);
      const deltAnt  = 0.027 * bell(uY, 0.25, 0.17) * Math.pow(ant, 1.35);
      const deltPost = 0.025 * bell(uY, 0.24, 0.17) * Math.pow(post, 1.30);
-     const deltMed  = 0.044 * bell(uY, 0.16, 0.18) * Math.pow(med, 0.72);
+     const deltMed  = 0.049 * bell(uY, 0.18, 0.215) * Math.pow(med, 0.72);
      // Shallow V-shaped deltoid insertion, not a separate sphere or seam.
-     const deltTie = -0.0125 * bell(uY,0.43+0.04*lat,0.075) * lobe(.55,.84,3);
+     const deltTie = -0.006 * bell(uY,0.43+0.04*lat,0.075) * lobe(.55,.84,3);
      const deltRearTie = -0.006 * bell(uY,0.44,0.075) * lobe(.65,-.75,4);
 
      // 2. Biceps: two subtly distinct long/short heads, continuous skin.
-     const bicepLong = .034 * bell(uY,.61,.165) * lobe(.42,.91,5);
-     const bicepShort = .028 * bell(uY,.64,.155) * lobe(-.43,.90,5);
-     const bicepGroove = -.0085 * bell(uY,.63,.14) * lobe(-.025,1,19);
+     const bicepLong = .028 * bell(uY,.61,.192) * lobe(.42,.91,5);
+     const bicepShort = .022 * bell(uY,.64,.174) * lobe(-.43,.90,5);
+     const bicepGroove = -.005 * bell(uY,.63,.14) * lobe(-.025,1,19);
      const bicepOuter=.012*bell(uY,.64,.13)*lobe(.84,.54,4);
      const bicep = bicepLong + bicepShort + bicepGroove + bicepOuter;
 
      // 3. Triceps long/lateral heads with taper into the elbow tendon.
-     const tricepLong = .028 * bell(uY,.57,.17) * lobe(-.28,-.96,3.4);
-     const tricepLat  = .023 * bell(uY,.55,.16) * lobe(.75,-.66,4.1);
+     const tricepLong = .023 * bell(uY,.57,.207) * lobe(-.28,-.96,3.4);
+     const tricepLat  = .018 * bell(uY,.55,.18) * lobe(.75,-.66,4.1);
      const tricepSplit = -.0055 * bell(uY,.61,.125) * lobe(.30,-.95,24);
 
      // 4. Brachialis sits lower beneath the biceps, above cubital joint.
      const brachialis = .014 * bell(uY,.79,.12) * lobe(.85,.52,4.6);
-     const sulcus = -.010 * bell(uY,.63,.145) * lobe(1,.05,8);
+     const sulcus = -.004 * bell(uY,.63,.145) * lobe(1,.05,8);
 
      // --- ELBOW ANATOMY (y ~ -0.399) ---
      const olecranon = .0065 * bell(y,-.405,.028)*Math.pow(post,1.8);
@@ -1081,9 +1078,9 @@ const mahaveerV10 = (() => {
      // --- FOREARM ANATOMY (fY in 0..1) ---
      const lowerMask = smooth(-0.36, -0.43, y);
      // 5. Brachioradialis (outer-anterior ridge starting slightly above elbow!)
-     const brachio = .031 * bell(fY,.23,.18) * lobe(.72,.69,3.3);
+     const brachio = .027 * bell(fY,.23,.20) * lobe(.72,.69,3.3);
      // 6. Forearm flexor belly follows the medial front into a visible taper.
-     const flexor = .027 * bell(fY,.29,.205) * lobe(-.72,.69,3.1);
+     const flexor = .022 * bell(fY,.29,.216) * lobe(-.72,.69,3.1);
      // 7. Extensor ridge and diagonal transition toward the wrist.
      const extensor = .022 * bell(fY,.32,.19) * lobe(.65,-.76,3.5);
      const innerRidge = .014 * bell(fY,.35,.20) * lobe(-.72,-.69,3.4);
@@ -1111,16 +1108,18 @@ const mahaveerV10 = (() => {
 
      // Broad, subtle cavity shading follows the sculpted valleys so the
      // anatomy remains legible even at the game's small mobile screen scale.
-     const grooveShade = 14*(-deltTie-deltRearTie)*upperMask
-       + 14*(-sulcus-bicepGroove-tricepSplit)*upperMask
+     const grooveShade = 9*(-deltTie-deltRearTie)*upperMask
+       + 8*(-sulcus-bicepGroove-tricepSplit)*upperMask
        + 10*(-foreGroove)*lowerMask + 5*(-cubitalDip);
      const ao=clamp01(.992-grooveShade-.020*med*(1-smooth(0,.35,v))
        + .34*(deltLat+bicep+brachio));
      colors.push(ao,ao*.995,ao*.990);
 
      const wWrist=.88*smooth(-0.770,-0.826,y);
-     skinIdx.push(0, 1, 2, 0);
-     skinWgt.push(wUpper*(1-wWrist),wLower*(1-wWrist),wWrist,0);
+     // Anchor the inner cap under the armhole. The outer deltoid is free to rotate.
+     const clavicle=(1-smooth(.022,.23,v))*(.28+.68*med);
+     skinIdx.push(0, 1, 2, 3);
+     skinWgt.push(wUpper*(1-wWrist)-clavicle,wLower*(1-wWrist),wWrist,clavicle);
 
      if (i && j) {
       const d = j * (xs + 1) + i, p0 = d - xs - 2, p1 = p0 + 1, p2 = d - 1;
@@ -1264,8 +1263,10 @@ const mahaveerV10 = (() => {
   armMesh.frustumCulled = false; // Ensures smooth visibility & prevents packDetails from merging SkinnedMesh
   shoulder.add(armMesh);
   buildBareHand(hand, s);
+  const clavicle=new T.Bone();
+  chest.add(clavicle);
   chest.updateMatrixWorld(true);
-  armMesh.bind(new T.Skeleton([bUpper, bLower, hand.userData.handRig.bones[0]]));
+  armMesh.bind(new T.Skeleton([bUpper,bLower,hand.userData.handRig.bones[0],clavicle]));
 
   // EXACTLY ONE thin golden kada on LEFT wrist only (s === -1). Right wrist (s === +1) completely bare.
   if (s === -1) {
