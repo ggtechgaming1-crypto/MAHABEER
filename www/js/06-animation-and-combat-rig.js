@@ -202,15 +202,18 @@ function pose(gait=false){
   h.blade.quaternion.setFromEuler(new T.Euler(pitch+.04*breath*(1-weight)-PI/2,-angle,.38*roll,'YXZ')).premultiply(inv)
  }
  contact.pose(h,phase,swordOut,bowOut);archery.pose(h);chargedPose(h)
- if(gait)veerGait.pose(h,archery.drawing)
- else fitBoots(h)
+ if(gait)veerGait.pose(h,bowOut)
+ else{
+  if(swordOut&&dash<=0&&state==='play'&&!story.active&&!film.active)veerGait.settleLegs(h)
+  fitBoots(h)
+ }
  windArt?.foot(h,phase)
  h.rack.rotation.x=-.055-.105*Math.max(run,sprint,leap)
  if(dash>0)tumble.pose(h)
  // Rest alignment: bring the middle elbow toward the torso and keep
  // the forearm nearly vertical, matching the edited standing reference.
  // Fade this change out fully before ordinary walking, and never affect weapons.
- if(!swordOut&&!bowOut&&!move&&dash<=0&&!film.active&&!story.active&&!grabMove.active&&!agni.active&&!defeat.active){
+ if(!gait&&!swordOut&&!bowOut&&(!move||phase>=1.59)&&dash<=0&&!film.active&&!story.active&&!grabMove.active&&!agni.active&&!defeat.active){
   const relaxed=1-ease(clamp(run/.32,0,1));
   for(let i=0;i<2;i++){
    const side=i?1:-1,arm=i?h.right:h.left;
