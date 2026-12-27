@@ -637,16 +637,16 @@ function hit(e,raw,kind,source=null){
   if(e.blockedUntil===undefined||gameTime>=e.blockedUntil){pop(e.p,'कवच','#bcd5ef',3);e.blockedUntil=gameTime+.6;if(kind==='blade')weaponSfx.play('armorHit',.84);else if(kind!=='shot')tone(630,310,.21)}
   return
  }
- const spear=kind==='solarSpear'
- let dmg=spear?raw:Math.round(raw*(kind=='shot'&&e.heavy&&!e.solarBreak?.25:1)*(e.solarBreak&&e.type!=='warden'&&e.type!=='kaalasur'?1.25:1))
+ const spear=kind==='solarSpear',fixed=spear||source==='vajraShock'
+ let dmg=fixed?raw:Math.round(raw*(kind=='shot'&&e.heavy&&!e.solarBreak?.25:1)*(e.solarBreak&&e.type!=='warden'&&e.type!=='kaalasur'?1.25:1))
  if(e.type==='kaalasur'){
-  if(!spear&&e.open>0)dmg=Math.round(dmg*2)
+  if(!fixed&&e.open>0)dmg=Math.round(dmg*2)
   if(e.phase===1&&e.hp-dmg<=e.max/2){dmg=e.hp-e.max/2;e.shifting=true}
  }
- if(!spear&&e.type==='warden'&&e.open>0)dmg=Math.round(dmg*2.4)
+ if(!fixed&&e.type==='warden'&&e.open>0)dmg=Math.round(dmg*2.4)
  if(e.type==='vajrakay'&&!finishing){
   if(e.finishReady)return
-  if(!spear&&e.open>0)dmg=Math.round(dmg*1.6)
+  if(!fixed&&e.open>0)dmg=Math.round(dmg*1.6)
   if(e.phase===1&&e.hp-dmg<=e.max/2){e.phase=2;ripple(e.p,0xffc44e,6,.65);say('वज्रकाय  ◆  दूसरा चरण',2.2)}
   const floor=Math.floor(e.max*.1);
   if(e.hp-dmg<=floor){
@@ -669,7 +669,7 @@ function hit(e,raw,kind,source=null){
   tone(680+combo*110,320+combo*55,.085,.042,'sine')
  }
  if(e.type==='raktabeej'&&dmg>0&&!finishing)rakta.onDamage(e,dmg)
- if(e.type==='mahanaga'&&dmg>0){if(e.stagger>0)dmg=Math.round(dmg*1.75);chapterEleven.onBossHit(e,dmg)}
+ if(e.type==='mahanaga'&&dmg>0){if(e.stagger>0&&source!=='vajraShock')dmg=Math.round(dmg*1.75);chapterEleven.onBossHit(e,dmg)}
  e.flinch=.17;hitChain++;hitTime=3
  score+=Math.min(hitChain,20)*(2+rank)
  if(kind=='blade')hp=Math.min(stats.max,hp+stats.drain)
@@ -1846,6 +1846,7 @@ function frame(){
   if(state!='play')intro()
   else{
    thunder.tick()
+   thunder.shockStep(Math.min(.25,elapsed))
    if(window.gameSettings&&!window.gameSettings.shake)shake=0
    shake=Math.max(0,shake-rawDt)
    if(typeof updateFpsBadge==='function')updateFpsBadge(elapsed)
@@ -1860,7 +1861,7 @@ function frame(){
   breeze(dt,t)
  }else if(state=='guide')intro()
  detailLight(t)
- if(state==="play"){showLightning();rain.render()}
+ if(state==="play"){showLightning();showShockLightning();rain.render()}
  const close=state==='play'&&!rain.active&&film.active&&film.seconds<.45
  if(close)for(const e of enemies)e.root.visible=false
  const movieBoss=state==='play'&&(defeat.active||story.active&&['mace','eclipse','arrival8','vajraEntry','raktaEntry','raktaShift'].includes(story.kind))

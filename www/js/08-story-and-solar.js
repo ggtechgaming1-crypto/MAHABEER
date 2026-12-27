@@ -1481,62 +1481,6 @@ function forgeSunSpear(){
  g.charge(0,0);g.visible=false;return g
 }
 
-// A single reusable surface with shared vertices before fracture. Each
-// triangular pane travels independently after impact, including its border.
-function forgeSunWard(){
- const root=group(scene),pieces=[],colors=[],rand=seeded(824)
- const ring=Array.from({length:14},(_,i)=>{
-  const a=i*TAU/14,r=.25+.42*rand()
-  return [new V(r*cos(a),r*sin(a),.22*(1-r)),new V(cos(a),sin(a),0)]
- })
- function pane(a,b,c){
-  const center=a.clone().add(b).add(c).multiplyScalar(1/3)
-  const vel=center.clone().normalize().multiplyScalar(3+rand()*4);vel.z=rand()*6-2
-  vel.y+=1.58
-  pieces.push({center,local:[a,b,c].map(p=>p.clone().sub(center)),vel,spin:new V(rand()-.5,rand()-.5,rand()-.5).normalize(),speed:5+rand()*11})
-  const col=new T.Color([0x1e6899,0x6fbed8,0x6da1ce,0x17456c][pieces.length%4])
-  for(let i=0;i<3;i++)colors.push(col.r,col.g,col.b)
- }
- ring.forEach(([p,q],i)=>{
-  const [a,b]=ring[(i+1)%ring.length]
-  pane(new V(.045,-.05,.22),p,a);pane(p,q,b);pane(p,b,a)
- })
- const surface=new T.BufferGeometry(),wire=new T.BufferGeometry()
- const pts=new T.BufferAttribute(new Float32Array(pieces.length*9),3),edges=new T.BufferAttribute(new Float32Array(pieces.length*18),3)
- surface.setAttribute('position',pts);surface.setAttribute('color',new T.Float32BufferAttribute(colors,3));wire.setAttribute('position',edges)
- const paneMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false})
- const rimMat=new T.LineBasicMaterial({color:0xa2edff,transparent:true,depthWrite:false})
- const shell=new T.Mesh(surface,paneMat),rim=new T.LineSegments(wire,rimMat)
- shell.frustumCulled=rim.frustumCulled=false;root.add(shell,rim)
- const crest=group(root,0,0,.24)
- for(const r of [.92,1,.21])box(crest,'#ffd268',0,0,0,r,r,r,form('wardRim',()=>new T.TorusGeometry(1,.014,5,48)))
- for(let i=0;i<14;i++){
-  const a=i*TAU/14
-  box(crest,'#fff3a9',.84*cos(a),.84*sin(a),0,.115,.036,.019,rock).rotation.z=a
- }
- packDetails(crest)
- const temp=new V(),translation=new V(),turn=new T.Quaternion()
- root.frame=(u,appear)=>{
-  root.visible=appear>.005&&u<.83
-  if(!root.visible)return
-  const f=Math.max(0,u-.07),fade=1-ease((f-.36)/.39)
-  crest.visible=u<.08
-  paneMat.opacity=(u>=0?.89:.48)*fade;rimMat.opacity=(u>=0?1:.26)*fade
-  rimMat.color.setHex(u>=0?0xfff9e2:0x9feaff)
-  for(let i=0;i<pieces.length;i++){
-   const {center,local,vel,spin,speed}=pieces[i]
-   turn.setFromAxisAngle(spin,f*speed);translation.copy(center).addScaledVector(vel,f)
-   translation.y-=6.4*f*f
-   for(let j=0;j<3;j++){
-    temp.copy(local[j]).multiplyScalar(fade).applyQuaternion(turn).add(translation)
-    pts.setXYZ(i*3+j,temp.x,temp.y,temp.z)
-    for(const k of [j*2,(j*2+5)%6])edges.setXYZ(i*6+k,temp.x,temp.y,temp.z)
-   }
-  }
-  pts.needsUpdate=edges.needsUpdate=true
- }
- root.visible=false;return root
-}
 const solarInvocation={"cues":[0.0,3.455],"duration":4.806,"jaw":[0,0,0,0,0,0,0,0,0.06,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.47,0.45,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.54,0.38,0.62,0.62,0.62,0.62,0.62,0.26,0.36,0.27,0.03,0,0,0,0,0,0,0,0,0.01,0.62,0.62,0.22,0,0.1,0.62,0.62,0.62,0.62,0.62,0.09,0,0,0.62,0.62,0.62,0.62,0.62,0.62,0.31,0.35,0.05,0.02,0.62,0.62,0.62,0.34,0.62,0.62,0.62,0.62,0.62,0.62,0.16,0.15,0.62,0.62,0.24,0.36,0.13,0.17,0.07,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.14,0.42,0.62,0.53,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.6,0.53,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.62,0.49,0.3,0.17,0,0,0,0,0,0,0,0,0,0]}
 const solar={
  owned:false,left:0,period:20000,checkpoint:false,breakTime:2.65,target:null,
@@ -1566,7 +1510,7 @@ const solar={
   g.scale.setScalar(k)
  },
  hide(){if(this.spear){this.spear.charge(0,0);this.spear.visible=false}if(this.streak)this.streak.visible=false;if(this.summonGlow)this.summonGlow.visible=false},
- reset(){this.left=0;this.target=this.contact=this.downed=null;this.hide();if(this.ward)this.ward.visible=false},
+ reset(){this.left=0;this.target=this.contact=this.downed=null;this.hide()},
  hud(){
   for(const id of ['sunSpear','sunSpearKey']){
    const el=$(id),ready=this.usable();el.hidden=false
@@ -1663,15 +1607,7 @@ const solar={
   this.summonGlow.scale.setScalar(summon*(.54-.24*lift+.13*charge)*(1-snap))
   if(!this.ready&&summon>.02){this.ready=true;tone(255,942,.58,.14,'sine');hiss(790,2310,.47,.12)}
   if(!this.charged&&charge>.93){this.charged=true;tone(498,1310,.33,.08);hiss(900,3980,.29,.14)}
-  // Rank Boss already has a physical forehead shield. Do not create the
-  // separate blue glass pane during the Sun Spear cinematic.
-  if(e.boss&&e.type!=='bossRankPart'){
-   const ward=this.ward??=forgeSunWard()
-   const appear=ease((a-4.16)/.58)
-   ward.position.copy(aim);ward.quaternion.copy(h.body.quaternion);ward.rotateY(.67)
-   ward.scale.setScalar(appear*(e.type==='warden'?1.48:1.85))
-   ward.frame(this.hitDone?a-this.hitAt:-1,appear)
-  }else if(this.ward)this.ward.visible=false
+  // All bosses retain their real shield mechanics; no artificial glass pane.
   // Shorten the forward grip at point-blank range. Pull the shaft back
   // through the palm before release so the head does not pass the shield.
   const span=hand.distanceTo(aim)
@@ -1720,13 +1656,13 @@ const solar={
   if(e.type==='vajrakay')vajra.cancel(e)
   const fragments=!e.boss&&e.hp<500
   hit(e,500,'solarSpear',fragments?'solarBurst':null)
-  const rankShield=e.type==='bossRankPart'&&e.partKey==='shield'
+  const shieldImpact=e.boss
   if(e.boss)weaponSfx.play('shieldGlass',.97)
-  weaponSfx.play('agniBoom',rankShield?.57:e.boss?.35:.72)
+  weaponSfx.play('agniBoom',shieldImpact?.57:.72)
   tone(115,31,.39,.35,'sine');hiss(2150,173,.32,.15)
   const flare=halo(scene,0xffa22b,aim.x,aim.y,aim.z,1)
   effect(flare,.38);effects.at(-1).travel=u=>flare.scale.setScalar(.03+6.3*(1-u)**2)
-  sparks(aim,'#ffd364',rankShield?26:15)
+  sparks(aim,'#ffd364',shieldImpact?26:15)
   ripple(e.p,0xffc448,e.boss?4.8:3.9,.51);ripple(e.p,0xff8d1e,2.95,.35)
   if(e.hp>0&&!e.finishReady&&!e.shifting){
    pop(e.p,'कवच टूटा','#ffe475',e.boss?3.08:2.25)
@@ -1767,8 +1703,8 @@ const solar={
   dist=T.MathUtils.lerp(dist,launch,takeoff)
   dist=T.MathUtils.lerp(dist,impact,track)
   const angle=.53-.18*rise-.39*takeoff-.61*track
-  const rankShield=e.type==='bossRankPart'&&e.partKey==='shield'
-  const pulse=this.hitDone?(rankShield?.24:.096)*sin(PI*clamp((a-this.hitAt)/(rankShield?.22:.16),0,1)):0
+  const shieldImpact=e.boss
+  const pulse=this.hitDone?(shieldImpact?.24:.096)*sin(PI*clamp((a-this.hitAt)/(shieldImpact?.22:.16),0,1)):0
   cam.position.copy(mid).addScaledVector(side,dist*cos(angle)).addScaledVector(axis,dist*sin(angle))
   const parapet=place===6&&wave===1?1.6*rise*(1-track):0
   cam.position.y+=.34-.78*rise+.88*takeoff+1.03*track+pulse+parapet
@@ -1777,7 +1713,6 @@ const solar={
  end(){
   const defeated=this.downed
   this.hide();this.target=this.downed=this.flight=this.throwAt=this.contact=null
-  if(this.ward)this.ward.visible=false
   $('skipStory').hidden=false
   if(defeated)defeat.begin(defeated)
  }

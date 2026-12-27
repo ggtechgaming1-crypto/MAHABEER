@@ -1091,7 +1091,7 @@ const film={
 
 // The power clock uses real playing time, independent of the simulation's frame cap.
 const thunder={
- period:10000, left:0, last:0, age:Infinity, hit:false, posing:false, strikes:[], struck:new Set(),
+ period:10000, left:0, last:0, age:Infinity, hit:false, posing:false, strikes:[], struck:new Set(), shock:new Map(),
  tick(now=performance.now()){
   if(state==='play'&&!prayer.active)for(const skill of [this,rain,trident])skill.left=Math.max(0,skill.left-Math.max(0,now-this.last))
   this.last=now
@@ -1099,7 +1099,7 @@ const thunder={
  clear(fresh){
   film.finish()
   if(fresh)this.left=0
-  this.age=Infinity;this.hit=this.posing=false;this.strikes.length=0;this.struck.clear()
+  this.age=Infinity;this.hit=this.posing=false;this.strikes.length=0;this.struck.clear();this.shock.clear();shockStorm.visible=false
   storm.visible=false;stormLight.intensity=0
  },
  cast(){
@@ -1138,12 +1138,39 @@ const thunder={
     const p=e.p.clone();p.y=.12
     this.strikes.push(p)
     if(e.type!=='keeper'&&e.type!=='kaalasur'){e.stun=1.38;e.wind=0;e.zone.visible=false}
+    const before=this.shockValue(e)
     hit(e,Math.round(320*stats.voltage),'thunder')
+    if(this.shockable(e)&&this.shockValue(e)<before)this.shock.set(e,{age:0,next:1})
     ripple(p,0x7bdcff,2.05,.37)
     effect(halo(scene,0x487bff,p.x,.83,p.z,4.7),.29)
    }
   }
   if(this.age>=.84)this.posing=false
+ },
+ // Each struck, surviving target gets its own non-stacking three-second
+ // status. Real playing seconds, independent of held-bow or hit-stop slow-mo.
+ shockValue(e){
+  if(e.type!=='bossRankPart')return e.hp
+  const rank=bossRankPlay.state
+  return e.partKey==='head'?-rank.score:rank.handHp[e.partKey]??0
+ },
+ shockable(e){
+  if(!enemies.includes(e)||e.hp<=0||e.shifting||e.finishReady||e.solarSealed||e.type==='keeper'&&!e.open)return false
+  if(e.type!=='bossRankPart')return true
+  const rank=bossRankPlay.state
+  return rank.active&&!rank.finished&&!rank.intro&&(e.partKey==='head'?rank.phase==='stunned':rank.phase==='hands'&&rank.handHp[e.partKey]>0)
+ },
+ shockStep(dt){
+  if(state!=='play'||story.active||defeat.active||prayer.active)return
+  for(const [e,status] of this.shock){
+   if(!this.shockable(e)){this.shock.delete(e);continue}
+   status.age=Math.min(3,status.age+dt)
+   while(status.next<=3&&status.age+1e-7>=status.next&&this.shockable(e)){
+    status.next++
+    hit(e,200,'thunder','vajraShock')
+   }
+   if(status.next>3||!this.shockable(e))this.shock.delete(e)
+  }
  },
  hud(){
   skillDial('thunder',this)
@@ -1162,6 +1189,75 @@ const rayBands=[[0x4d40ff,7,.135],[0x32adff,3.3,.46],[0xe0ffff,1,.97]].map(([col
  mesh.frustumCulled=false;mesh.renderOrder=4;storm.add(mesh)
  return {attr,size,geo}
 })
+// Separate mobile-friendly batch of blue-white arcs clinging to live victims.
+// It stays visible after the sword flash ends and follows their current pose.
+const shockStorm=group(scene)
+shockStorm.name='Vajra body lightning'
+shockStorm.visible=false
+const shockMax=12288
+const shockBands=[[0x2498ff,3.4,.40],[0xd9ffff,1,.96]].map(([color,size,opacity])=>{
+ const geo=new T.BufferGeometry()
+ const attr=new T.BufferAttribute(new Float32Array(shockMax*3),3).setUsage(T.DynamicDrawUsage)
+ geo.setAttribute('position',attr);geo.setDrawRange(0,0)
+ const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({color,transparent:true,opacity,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false}))
+ mesh.frustumCulled=false;mesh.renderOrder=5;shockStorm.add(mesh)
+ return {geo,attr,size}
+})
+function showShockLightning(){
+ let count=0
+ const view=cam.getWorldDirection(new V)
+ if(state==='play'&&!story.active&&!defeat.active&&!prayer.active){
+  const side=new V(),delta=new V()
+  function segment(a,b,width){
+   if(count+6>shockMax)return
+   side.subVectors(b,a).cross(view)
+   if(side.lengthSq()<1e-8)side.set(1,0,0)
+   side.normalize()
+   for(const {attr,size} of shockBands){
+    let j=count
+    for(const [v,k] of [[a,-1],[b,-1],[a,1],[a,1],[b,-1],[b,1]]){
+     const w=k*width*size
+     attr.setXYZ(j++,v.x+side.x*w,v.y+side.y*w,v.z+side.z*w)
+    }
+   }
+   count+=6
+  }
+  for(const [e,status] of thunder.shock){
+   if(!thunder.shockable(e)||e.root?.visible===false)continue
+   const part=e.type==='bossRankPart',scale=part?1:Math.max(.55,e.root.scale.y)
+   const top=part?e.worldPos.clone().add(new V(0,e.partKey==='head'?2.1:1.55,0)):
+    e.head?.getWorldPosition?e.head.getWorldPosition(new V).add(new V(0,.22*scale,0)):
+    e.p.clone().add(new V(0,2.5*scale,0))
+   const bottom=part?e.worldPos.clone().add(new V(0,e.partKey==='head'?-2.0:-1.55,0)):
+    e.p.clone().add(new V(0,.24+(e.body?.position.y||0)*scale,0))
+   const h=Math.max(.7,top.y-bottom.y)
+   const radius=part?(e.partKey==='head'?1.95:1.38):clamp(h*.24,.46,1.85)
+   const rand=seeded(51+e.root.id*17+Math.floor(status.age*16))
+   const phase=status.age*5.3
+   const width=clamp(h*.012,.021,.048)
+   const pulse=.75+.25*sin(status.age*32)**2
+   for(let i=0;i<3;i++){
+    let prev=null
+    for(let j=0;j<=8;j++){
+     const u=j/8,a=i*TAU/3+phase+u*(i%2?-4.7:4.4)+(rand()-.5)*.65
+     const radiusAt=radius*(.64+.36*sin(u*PI))*(.85+rand()*.35)
+     const q=bottom.clone().lerp(top,u)
+     q.x+=sin(a)*radiusAt;q.z+=cos(a)*radiusAt
+     q.y+=(rand()-.5)*h*.075
+     if(prev)segment(prev,q,width*pulse)
+     if(j===3||j===6){
+      delta.set(sin(a)*radius*.45,(rand()-.5)*h*.32,cos(a)*radius*.45)
+      const end=q.clone().add(delta);const mid=q.clone().lerp(end,.56);mid.y+=h*.09
+      segment(q,mid,width*.65);segment(mid,end,width*.40)
+     }
+     prev=q
+    }
+   }
+  }
+ }
+ shockStorm.visible=count>0
+ for(const {geo,attr} of shockBands){geo.setDrawRange(0,count);if(count)attr.needsUpdate=true}
+}
 function showLightning(){
  const age=thunder.age
  storm.visible=hero.blade.parent===hero.right.hand&&age<1.16&&(!film.active||film.seconds>=.66)
