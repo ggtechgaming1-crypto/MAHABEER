@@ -1,77 +1,134 @@
+// Broken earth is visual only. Leave the playable floor and its collision plane intact.
+const entryGround={
+ create(){
+  const rand=seeded(537),positions=[],colors=[],indices=[]
+  const profiles=[[0,.009,0x221614],[.38,.014,0x36201a],[.74,.024,0x472a20],
+                  [.92,.135,0x875037],[1.06,.109,0x754732],[1.32,.006,0x472c22]]
+  const sides=56,rows=profiles.length,c=new T.Color()
+  for(let i=0;i<sides;i++){
+   const angle=i*TAU/sides,width=.87+.19*rand()+.07*sin(5*angle)
+   for(let j=0;j<rows;j++){
+    const [radius,height,tint]=profiles[j],d=width*radius
+    positions.push(d*sin(angle),height*(.62+.64*rand()),d*cos(angle))
+    c.setHex(tint).multiplyScalar(.53+.64*rand())
+    colors.push(c.r,c.g,c.b)
+    if(j){
+     const a=i*rows+j,b=((i+1)%sides)*rows+j
+     indices.push(a-1,a,b,b,b-1,a-1)
+    }
+   }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(indices);geo.computeVertexNormals()
+  const soil=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}))
+  soil.receiveShadow=true
+  const chips=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({color:0x644332,roughness:1,flatShading:true}),46)
+  const piece=new T.Object3D()
+  for(let i=0;i<chips.count;i++){
+   const angle=i*2.4,d=1+rand()**2*1.34,size=(.045+.16*rand())/d
+   piece.position.set(d*sin(angle),.025,d*cos(angle))
+   piece.rotation.set(rand()*.46,angle,rand()*.65)
+   piece.scale.set(size,.65*size,1.28*size)
+   piece.updateMatrix();chips.setMatrixAt(i,piece.matrix)
+  }
+  soil.add(chips)
+  return soil
+ },
+ strike(p){
+  this.soil??=this.create()
+  this.soil.position.copy(p)
+  scene.add(this.soil)
+  groundStrike(p)
+ },
+ clear(){if(this.soil)scene.remove(this.soil)}
+}
+// Opening only. Illuminate the existing metal, never the world around the grip.
 const entryMagic={
- root:null,ringOut:null,ringIn:null,spokes:null,pillar:null,orbs:[],trail:null,
- ensure(){
-  if(this.root)return
-  this.root=group(scene)
-  const mkMat=(col,op)=>new T.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false})
-  this.ringOut=new T.Mesh(new T.RingGeometry(.62,.76,40),mkMat(0xffbe3b,.9))
-  this.ringIn=new T.Mesh(new T.RingGeometry(.34,.42,32),mkMat(0xfff0a8,.85))
-  this.spokes=group(this.root)
-  for(let i=0;i<8;i++){
-   const sp=new T.Mesh(new T.PlaneGeometry(.035,.68),mkMat(0xffe694,.78))
-   sp.rotation.z=i*PI/4
-   this.spokes.add(sp)
-  }
-  this.pillar=new T.Mesh(new T.CylinderGeometry(.12,.30,2.1,18,1,true),mkMat(0xffbe3b,.11))
-  this.pillar.position.y=.9
-  this.root.add(this.ringOut,this.ringIn,this.pillar)
-  this.orbs=[]
-  const orbGeo=new T.SphereGeometry(.065,8,8)
-  for(let i=0;i<8;i++){
-   const m=new T.Mesh(orbGeo,mkMat(0xfff2b0,.92))
-   this.root.add(m);this.orbs.push(m)
-  }
-  this.trail=new T.Mesh(new T.CylinderGeometry(.06,.56,4.2,18,1,true),mkMat(0x66e8ff,.14))
-    this.trail.visible=false
-  scene.add(this.trail)
-  this.root.visible=false
+ // Suppress stray additive sprites only while the descent owns the scene.
+ scenery:null,
+ begin(){
+  this.end()
+  const hidden=[arenaEmbers.pts,...lamps,stage.userData.glow].filter(o=>o?.visible)
+  this.scenery={hidden,dust:landingDust.color.clone(),opacity:landingDust.opacity}
+  for(const obj of hidden)obj.visible=false
+  landingDust.color.setHex(0x96654a);landingDust.opacity=.19
  },
+ end(){
+  this.hide()
+  if(!this.scenery)return
+  entryGround.clear()
+  const {hidden,dust,opacity}=this.scenery
+  for(const obj of hidden)obj.visible=true
+  landingDust.color.copy(dust);landingDust.opacity=opacity
+  this.scenery=null
+ },
+ weapon:null,metal:[],target:new T.Color(),
  hide(){
-  if(this.root)this.root.visible=false
-  if(this.trail)this.trail.visible=false
+  for(const {mat,color,power} of this.metal){
+   mat.emissive.copy(color);mat.emissiveIntensity=power
+  }
+  if(this.weapon)this.weapon.scale.setScalar(1)
+  this.metal.length=0;this.weapon=null
  },
- showDescent(p,intensity,a){
-  this.ensure()
-  this.trail.visible=intensity>.02
-  if(!this.trail.visible)return
-  this.trail.position.set(p.x,p.y+2.9,p.z)
-  this.trail.rotation.y=a*4.8
-  this.trail.scale.set(.75+.35*intensity,1+.5*intensity,.75+.35*intensity)
-  this.trail.material.opacity=.15*intensity
- },
- showSummon(pos,colorMain,colorCore,progress,a){
-  this.ensure()
-  const vis=progress>.01&&progress<.99
-  this.root.visible=vis
-  if(!vis)return
-  const open=ease(progress/.24)*(1-ease((progress-.74)/.26))
-  this.root.position.copy(pos)
-  this.ringOut.material.color.setHex(colorMain)
-  this.ringIn.material.color.setHex(colorCore)
-  this.pillar.material.color.setHex(colorMain)
-  this.ringOut.material.opacity=.72*open
-  this.ringIn.material.opacity=.64*open
-  this.pillar.material.opacity=.11*open*(1-.45*progress)
-  const sc=.25+1.05*open
-  this.ringOut.scale.setScalar(sc)
-  this.ringIn.scale.setScalar(sc*.92)
-  this.spokes.scale.setScalar(sc)
-  this.pillar.scale.set(sc*.85,.5+1.1*open,sc*.85)
-  this.ringOut.rotation.set(PI*.18,a*1.1,a*2.8)
-  this.ringIn.rotation.set(PI*.18,a*1.1,-a*4.1)
-  this.spokes.rotation.set(PI*.18,a*1.1,a*1.9)
-  this.spokes.children.forEach(sp=>{sp.material.color.setHex(colorCore);sp.material.opacity=.44*open})
-  for(let i=0;i<this.orbs.length;i++){
-   const ang=a*5.2+i*TAU/this.orbs.length
-   const rad=(.85-.52*ease(progress/.65))*open
-   const yy=(progress*1.15-.35)+.28*sin(ang*1.5)
-   const o=this.orbs[i]
-   o.position.set(cos(ang)*rad,yy,sin(ang)*rad)
-   o.scale.setScalar(.55+.65*open)
-   o.material.color.setHex(i%2?colorMain:colorCore)
-   o.material.opacity=.75*open
+ reveal(weapon,sword,elapsed){
+  if(this.weapon!==weapon){
+   this.hide()
+   this.weapon=weapon
+   this.target.setHex(sword?0x53ccff:0xff981a)
+   const seen=new Set()
+   weapon.traverseVisible(node=>{
+    const mat=node.material
+    if(!node.isMesh||!mat?.emissive||mat.metalness<.2||seen.has(mat))return
+    seen.add(mat)
+    this.metal.push({mat,color:mat.emissive.clone(),power:mat.emissiveIntensity})
+   })
+  }
+  const form=ease((elapsed-.1)/.86)
+  weapon.scale.set(.001+.999*ease(form*2.5),.001+.999*form,.001+.999*ease(form*2.5))
+  const fire=ease((elapsed-.1)/.22)*(1-ease((elapsed-.88)/.87))
+  for(const {mat,color,power} of this.metal){
+   mat.emissive.copy(color).lerp(this.target,fire)
+   mat.emissiveIntensity=power+fire*(1.65+.15*sin(elapsed*17))
   }
  }
+}
+// Turn the blade on the outside of the right arm, then follow the real
+// carrier all the way to its socket. Never spawn a second sword or trail.
+const entryFlourish={
+ grip:new V(),pole:new V(),seat:new V(),q:new T.Quaternion(),local:new T.Quaternion(),
+ apply(h,age){
+  const turn=ease((age-3.44)/1.06),lift=ease((age-3.02)/.55)
+  const swing=ease((age-4.52)/.84),seat=ease((age-4.91)/.64)
+  const release=ease((age-5.61)/.48)
+  const arm=h.right,blade=h.blade
+  h.chest.rotation.y+=.26*sin(turn*TAU)-.18*sin(swing*PI)
+  h.head.rotation.y-=.23*sin(swing*PI)
+  const mount=h.swordMount,rack=h.rack
+  this.seat.copy(mount.position).applyQuaternion(rack.quaternion).add(rack.position)
+  this.grip.set(1.02-.14*sin(PI*turn),.86+.24*sin(PI*turn),-.22+.58*swing)
+  this.grip.lerp(this.seat,seat)
+  reachHand(arm,this.grip,this.pole.set(1,-.72,-.36),lift*(1-release))
+  if(age>=5.55){
+   mountWeapon(blade,mount)
+   blade.position.set(0,0,0);blade.quaternion.identity()
+   delete blade.userData.seatTime
+  }else{
+   // The first turn is vertical. Move the guard behind the shoulder
+   // before rotating the tip down and across the back.
+   h.body.getWorldQuaternion(this.q)
+   this.local.setFromEuler(this.angles.set(-.18+TAU*turn+.18*swing,0,-.32,'XZY'))
+   this.q.multiply(this.local)
+   this.local.setFromEuler(this.angles.set(0,0,-.32+(mount.rotation.z-TAU+.32)*swing))
+   this.local.premultiply(rack.quaternion).premultiply(h.chest.getWorldQuaternion(this.chestQ))
+   this.q.slerp(this.local,ease((age-4.5)/.28))
+   blade.quaternion.copy(arm.hand.getWorldQuaternion(this.handQ).invert()).multiply(this.q)
+  }
+  if(!release)mahaveerV10.setAnatomicalHand(arm.hand,'sword',age<5.55?blade:null)
+  if(age<5.55)blade.position.multiplyScalar(1-seat)
+ },
+ angles:new T.Euler(),handQ:new T.Quaternion(),chestQ:new T.Quaternion()
 }
 const story={
  active:false,
@@ -81,7 +138,7 @@ const story={
   else if(mode==='play'){
    if(state==='pause'&&voice&&!voice.ended)voice.play().catch(()=>{})
    this.overlay(this.active)
-  }else{hero.root.visible=true;this.active=false;entryMagic.hide();voice?.pause();voice=null;this.overlay(false);hero.bow.visible=hero.blade.visible=true}
+  }else{hero.root.visible=true;this.active=false;entryMagic.end();voice?.pause();voice=null;this.overlay(false);hero.bow.visible=hero.blade.visible=true}
  },
  overlay(on){
   $('story').hidden=!on;document.body.classList.toggle('movie',on)
@@ -107,8 +164,9 @@ const story={
   }
   if(place===5){skyStory.start(kind);return}
   if(kind==='descent'){
+   hero.magic.visible=false;hero.glow.intensity=0
    hero.p.set(0,38,5.3);hero.blade.visible=hero.bow.visible=false
-   this.bowAt=0;this.last=0;this.bowChime=false;this.swordChime=false;entryMagic.hide()
+   this.bowAt=0;this.last=0;this.bowChime=false;this.swordChime=false;this.swish=false;entryMagic.begin()
    wave=0
   }else if(kind==='mace'){
    clearScene();hp=stats.max;stats.lastScore=score;stats.lastKills=kills
@@ -125,7 +183,7 @@ const story={
   if(this.kind==='breach'&&!gateFilm.done)return
   if(this.kind==='prayer')return
   if(this.kind==='blessing'&&!boon.completed||['rupture','gift8','pralaya','sunSpear'].includes(this.kind)&&!this.event)return
-  hero.root.visible=true;this.active=false;entryMagic.hide();this.overlay(false);voice?.pause();voice=null
+  hero.root.visible=true;this.active=false;entryMagic.end();this.overlay(false);voice?.pause();voice=null
   clearControls();hero.blade.visible=hero.bow.visible=true
   hero.bow.scale.setScalar(1);hero.blade.scale.setScalar(1)
   focus.copy(hero.p);hero.head.userData.speak(0)
@@ -187,33 +245,39 @@ const story={
   const land=2.45,flight=clamp(a/land,0,1)
   h.p.y=38*(1-flight*flight)
   pose()
-  const flightPose=(1-ease((a-2.18)/.32))*ease(a/.45)
-  const kneel=ease((a-2.25)/.28)*(1-ease((a-3.55)/.92))
+  // Brace before contact. Absorb the impact, settle, then rise.
+  const flightPose=(1-ease((a-land+.39)/.39))*ease(a/.45)
+  const brace=ease((a-land+.36)/.36)
+  const kneel=brace*(1-ease((a-3.47)/1.02))
+  const compression=ease((a-land)/.105)*(1-ease((a-land-.105)/.29))
+  const drop=.595*kneel+.062*compression
   const riseLook=ease((a-3.25)/.85)*(1-ease((a-4.45)/.45))
-  // Phase 1 & 2: Dynamic sky-dive entry -> heroic three-point superhero landing -> proud rise.
-  entryMagic.showDescent(h.p,flightPose*(1-flight*.25),a)
-  h.chest.position.y-=.64*kneel
-  h.chest.rotation.set(-.96*kneel-.34*flightPose,.18*kneel+.08*flightPose,-.14*kneel,'YXZ')
+  h.chest.position.y-=drop+.064*kneel
+  h.chest.rotation.set(-1.03*kneel-.34*flightPose,.18*kneel+.08*flightPose,-.14*kneel,'YXZ')
   h.head.rotation.set(.46*kneel-.34*riseLook+.14*flightPose,-.18*kneel,0)
   for(const {s,thigh,knee} of h.legs){
-   thigh.position.y-=.64*kneel
+   thigh.position.y-=drop
    thigh.rotation.x=(s>0?.14:1.42)*kneel+(s>0?-.36:.98)*flightPose
    thigh.rotation.z=s*(.12*kneel+.08*flightPose)
    knee.rotation.x=-1.52*kneel-(s>0?.58:1.25)*flightPose
   }
   fitBoots(h)
   // Right fist slams solidly into the stone on landing; left arm sweeps back heroically for balance.
-  h.right.shoulder.rotation.set(1.24*kneel-.82*flightPose,-.15*kneel,.18+.22*flightPose,'YXZ')
+  h.right.shoulder.rotation.set(1.03*kneel-.82*flightPose,-.15*kneel,.18+.22*flightPose,'YXZ')
   h.right.elbow.rotation.set(.18+.62*flightPose,0,0)
   h.left.shoulder.rotation.set(-.64*kneel+.32*flightPose,.18*kneel,-.22-.68*flightPose-.56*kneel,'YXZ')
   h.left.elbow.rotation.set(.48*kneel+.52*flightPose,0,0)
+  if(kneel>0){
+   // Lock the bracing wrist to a body-space contact throughout the compression.
+   h.chest.updateMatrix()
+   const anchor=new V(.42,.195,-.69).applyMatrix4(h.chest.matrix.clone().invert())
+   reachHand(h.right,anchor,new V(.72,0,1),kneel)
+   mahaveerV10.setAnatomicalHand(h.right.hand,'sword',null,kneel)
+  }
   if(a>=land&&!this.event){
    this.event=1
-   groundStrike(h.p)
-   ripple(h.p,0xffc852,7.2,.62)
-   ripple(h.p,0x58ecff,4.8,.44)
-   shake=Math.max(shake,.22)
-   effect(halo(scene,0xffd670,h.p.x,.55,h.p.z,4.8),.38)
+   entryGround.strike(h.p)
+   shake=Math.max(shake,.105)
   }
   // Event 2: Full Dialogue 1 ("मेरी साधना पूरी हुई।") + Magical Golden Bow Summon
   if(a>=4.50&&this.event===1){
@@ -231,7 +295,7 @@ const story={
    const elapsed=a-(sword?this.last:this.bowAt)
    const holdDur=sword?4.85:2.10
    const weapon=sword?h.blade:h.bow,hand=sword?h.right:h.left,offHand=sword?h.left:h.right
-   weapon.visible=true
+   weapon.visible=elapsed>.10
    if(sword)h.bow.visible=true
    const raise=ease(elapsed/.46)
    const lower=1-ease((elapsed-holdDur)/.56)
@@ -245,31 +309,25 @@ const story={
    hand.elbow.rotation.set((sword?.44:.54)*out,0,0)
    offHand.shoulder.rotation.set(-.18*out,0,(sword?-1:1)*(.22+.18*out),'YXZ')
    offHand.elbow.rotation.set(.42*out,0,0)
-   if(out>.012){
+   if(sword?elapsed<5.55:elapsed<=holdDur+.56){
     mountWeapon(weapon,hand.hand)
     weapon.quaternion.copy(hand.hand.getWorldQuaternion(new T.Quaternion()).invert()).multiply(h.body.getWorldQuaternion(new T.Quaternion()))
     weapon.rotateZ((sword?-1:1)*.32)
     weapon.rotateX(sword?-.18:.08)
-    const matScale=ease(elapsed/.58)
-    const pop=matScale<.98?matScale:1+.05*sin((elapsed-.58)*8)*Math.max(0,1-(elapsed-.58)/1.2)
-    weapon.scale.setScalar(Math.max(.001,pop))
-    h.root.updateMatrixWorld(true)
-    const pt=hand.hand.getWorldPosition(new V)
-    const summonProg=clamp(elapsed/(sword?2.35:1.95),0,1)
-    entryMagic.showSummon(pt,sword?0x3ce4ff:0xffba33,sword?0xffe484:0xfff4bf,summonProg,a)
+    mahaveerV10.setAnatomicalHand(hand.hand,sword?'sword':'bow',sword?weapon:null,ease(elapsed/.28))
+    if(weapon.visible)entryMagic.reveal(weapon,sword,elapsed)
     if(!sword&&!this.bowChime&&elapsed>.18){
-     this.bowChime=true;tone(520,1040,.42,.12,'triangle');ripple(h.p,0xffc244,4.2,.46)
+     this.bowChime=true;tone(520,1040,.42,.12,'triangle')
     }
     if(sword&&!this.swordChime&&elapsed>.18){
-     this.swordChime=true;tone(340,920,.48,.13,'sawtooth');ripple(h.p,0x4ce6ff,5.2,.52)
-    }
-    if(elapsed<1.85&&Math.floor(a*24)!==Math.floor((a-dt)*24)){
-     const wp=weapon.getWorldPosition(new V)
-     effect(halo(scene,sword?0x4ee8ff:0xffc23a,wp.x+.38*sin(a*37),wp.y+.45*cos(a*31),wp.z,1.35),.28,new V(0,1.7,0))
+     this.swordChime=true;tone(340,920,.48,.13,'sawtooth')
     }
    }else{
-    weapon.scale.setScalar(1)
     entryMagic.hide()
+   }
+   if(sword&&elapsed>=3.02){
+    entryFlourish.apply(h,elapsed)
+    if(elapsed>=3.52&&!this.swish){this.swish=true;hiss(470,1300,.42,.085)}
    }
    const sec=voice?voice.currentTime:elapsed
    const keys=sword?introJaw.warning:introJaw.sadhana, frame=sec*30, i=Math.floor(frame)
@@ -308,7 +366,8 @@ const story={
   const spin=this.event===3?ease((a-this.last-4.65)/1.45):0
   // Beat-by-beat cinematic camera: Sky Drop -> Low Hero Landing -> Left 3/4 Bow Summon -> Right 3/4 Sword Summon -> Gameplay Follow
   const baseDist=tall?6.1:4.65
-  const summonDist=tall?5.5:4.15
+  const flourish=this.event===3?ease((a-this.last-2.85)/.63)*(1-ease((a-this.last-4.5)/.65)):0
+  const summonDist=(tall?5.5:4.15)+1.42*swordBlend+1.53*flourish
   const endDist=tall?7.35:6.25
   const dist=(28*(1-u)+baseDist)*(1-bowBlend)+(summonDist*bowBlend)*(1-spin)+endDist*spin
   const targetAngle=PI+.32*(1-u)-.42*bowBlend*(1-swordBlend)+.44*swordBlend*(1-spin)-PI*spin+.08*sin(a*.85)*(1-spin)
@@ -316,7 +375,7 @@ const story={
   const rise=(-16*(1-u)+1.38+.24*bowBlend)*(1-spin)+endRise*spin
   const shX=shake*sin(t*58)*.55,shY=shake*cos(t*46)*.45
   cam.position.set(dist*sin(targetAngle)+shX,Math.max(.55,p.y+rise+shY),p.z+dist*cos(targetAngle))
-  const lookY=p.y+1.34-.44*ease((a-2.25)/.28)+.46*ease((a-3.55)/.92)-.42*spin
+  const lookY=p.y+1.34+.52*swordBlend*(1-spin)+.16*flourish-.44*ease((a-2.25)/.28)+.46*ease((a-3.55)/.92)-.42*spin
   cam.lookAt(0,lookY,p.z-2*spin)
  }
 }
