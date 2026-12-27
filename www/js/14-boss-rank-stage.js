@@ -183,28 +183,70 @@ const bossRankStage=(()=>{
   return tex
  }
 
- // Real 3D vertex-colored Himalayan mountain ridge mesh (never a flat backdrop!)
- function buildMountainMesh(width,depth,segX,segZ,seedVal,peakFn){
-  const geo=track(new T.PlaneGeometry(width,depth,segX,segZ))
-  geo.rotateX(-PI/2)
-  const pos=geo.attributes.position,cols=new Float32Array(pos.count*3),col=new T.Color()
-  const rand=seeded(seedVal)
-  const n2=(x,z)=>sin(x*.09+seedVal)*cos(z*.08)+.55*sin(x*.21-z*.17)+.25*cos(x*.43+z*.39)
-  for(let i=0;i<pos.count;i++){
-   const x=pos.getX(i),z=pos.getZ(i)
-   const h=peakFn(x,z,n2(x,z),rand)
-   pos.setY(i,h)
-   // Elevation shading: alpine valley green -> craggy dark slate -> snow-capped peaks
-   if(h>19)col.setHex(0xdce6f2).lerp(new T.Color(0xffd2a8),.22)
-   else if(h>12)col.setHex(0x6d7484).lerp(new T.Color(0xdce6f2),(h-12)/7)
-   else if(h>-4)col.setHex(0x464a56).lerp(new T.Color(0x6d7484),(h+4)/16)
-   else col.setHex(0x2d433a).lerp(new T.Color(0x464a56),clamp((h+16)/12,0,1))
-   cols[i*3]=col.r;cols[i*3+1]=col.g;cols[i*3+2]=col.b
+ // Two continuous, closed 360-degree terrain rings. Each radial profile
+ // joins the valley floor inwards and outwards; no straight cut-off edges.
+ function ridgeHeight(radius,ang,inner,outer,seed,far){
+  const u=clamp((radius-inner)/(outer-inner),0,1)
+  const profile=Math.pow(Math.sin(PI*u),1.55)
+  const front=Math.pow(Math.max(0,-sin(ang)),8)
+  const crests=8*sin(ang*5+seed)+6*sin(ang*9-seed*.4)+4*cos(ang*17+seed)
+  const erosion=(sin(ang*29+u*13+seed)*2.7+cos(ang*43-u*19)*1.5+sin(u*32+ang*14)*2.1+1.25*sin(ang*67+u*34)*cos(u*41-ang*19))
+  const rolling=far?47:39
+  // Clear the center sightline behind the boss, with higher cliffs to either side.
+  return -24+profile*(rolling+crests-(far?11:24)*front+erosion)
+ }
+ function buildMountainRing(inner,outer,seed,far=false){
+  const cols=192,rows=26,vertices=[],colors=[],uv=[],indices=[],col=new T.Color()
+  const forest=new T.Color(far?0x444752:0x35433e),slate=new T.Color(far?0x777384:0x676165),snow=new T.Color(far?0xddd4d8:0xe7d8c9)
+  for(let j=0;j<=rows;j++){
+   const u=j/rows
+   for(let i=0;i<=cols;i++){
+    const ang=(i%cols)/cols*TAU
+    const radial=T.MathUtils.lerp(inner,outer,u)+Math.sin(PI*u)*(1.65*sin(ang*11+seed)+.9*cos(ang*21))
+    const h=ridgeHeight(T.MathUtils.lerp(inner,outer,u),ang,inner,outer,seed,far)
+    const x=radial*cos(ang),z=radial*sin(ang)
+    vertices.push(x,h,z+2.4)
+    uv.push(x/34,(z+2.4)/34)
+    const bands=.92+.08*sin(h*1.4+ang*31)+.048*cos(ang*19-u*26)
+    const snowline=(far?20:23)+4*sin(ang*7+seed)+2.5*cos(ang*14)
+    if(h>snowline-4)col.copy(slate).lerp(snow,clamp((h-snowline+4)/7,0,1))
+    else col.copy(forest).lerp(slate,clamp((h+15)/33,0,1))
+    col.multiplyScalar(bands)
+    colors.push(col.r,col.g,col.b)
+   }
   }
-  geo.setAttribute('color',new T.BufferAttribute(cols,3))
-  geo.computeVertexNormals()
-  const mat=track(new T.MeshStandardMaterial({vertexColors:true,roughness:.92,metalness:.06,flatShading:true}))
-  return new T.Mesh(geo,mat)
+  // Upward-facing triangles on the full annulus. The duplicate seam has
+  // identical position and color and averaged normals after construction.
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+   const a=j*(cols+1)+i,b=a+1,c=a+cols+1,d=c+1
+   indices.push(a,b,c,b,d,c)
+  }
+  const geo=track(new T.BufferGeometry())
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setIndex(indices);geo.computeVertexNormals()
+  const n=geo.attributes.normal
+  for(let j=0;j<=rows;j++){
+   const a=j*(cols+1),b=a+cols
+   const v=new V(n.getX(a)+n.getX(b),n.getY(a)+n.getY(b),n.getZ(a)+n.getZ(b)).normalize()
+   n.setXYZ(a,v.x,v.y,v.z);n.setXYZ(b,v.x,v.y,v.z)
+  }
+  n.needsUpdate=true
+  const mat=track(new T.MeshStandardMaterial({vertexColors:true,map:grain,bumpMap:grain,bumpScale:far?.12:.24,roughness:.98,metalness:0,side:T.FrontSide}))
+  const mesh=new T.Mesh(geo,mat);mesh.name=far?'Himalayan distant continuous range':'Himalayan near continuous range'
+  stage.add(mesh)
+  return mesh
+ }
+
+ // Reusable chamfered sandstone block instead of flat sharp-edged cubes.
+ function carvedBlockGeometry(){
+  const sh=new T.Shape()
+  sh.moveTo(-.41,-.46);sh.lineTo(.41,-.46);sh.lineTo(.46,-.41);sh.lineTo(.46,.41)
+  sh.lineTo(.41,.46);sh.lineTo(-.41,.46);sh.lineTo(-.46,.41);sh.lineTo(-.46,-.41);sh.closePath()
+  const g=track(new T.ExtrudeGeometry(sh,{depth:.88,bevelEnabled:true,bevelThickness:.06,bevelSize:.04,bevelSegments:1,steps:1}))
+  g.translate(0,0,-.44);g.computeVertexNormals()
+  return g
  }
 
  // Solid 3D cliff pedestal directly beneath the summit plateau (top strictly at y <= -0.05!)
@@ -224,6 +266,17 @@ const bossRankStage=(()=>{
   cGeo.computeVertexNormals()
   const cliff=put(stage,new T.Mesh(cGeo,cliffMat),0,-12.06,2.4)
   cliff.receiveShadow=true
+  // Low-cost jagged rock strata along the entire summit base, including rear.
+  const ledges=new T.InstancedMesh(rock,cliffMat,72),inst=new T.Object3D()
+  for(let i=0;i<72;i++){
+   const row=Math.floor(i/24),ang=(i%24)/24*TAU+row*.08
+   const rad=13.6+row*1.15+rand()*.6,sz=rad*.76
+   inst.position.set(rad*cos(ang),-2.5-row*5.1-rand()*1.1,2.4+sz*sin(ang))
+   inst.rotation.set((rand()-.5)*.8,-ang,(rand()-.5)*.75)
+   inst.scale.set(1.5+rand()*1.1,1.4+rand()*1.15,2.1+rand()*1.1)
+   inst.updateMatrix();ledges.setMatrixAt(i,inst.matrix)
+  }
+  ledges.instanceMatrix.needsUpdate=true;stage.add(ledges)
   // Low rugged rim boulders hugging cliff edge (strictly low, never obstructing valley view)
   for(let i=0;i<=20;i++){
    const ang=PI*(1-i/20)
@@ -235,9 +288,10 @@ const bossRankStage=(()=>{
  }
 
  function buildRuinsAndFlags(land,rand){
+  const block=carvedBlockGeometry(),ornament=track(new T.TorusGeometry(.23,.045,5,14))
   const cyl=track(new T.CylinderGeometry(.5,.5,1,10))
-  const stone=track(new T.MeshStandardMaterial({color:0x786c63,roughness:.88,metalness:.1,flatShading:true}))
-  const carve=track(new T.MeshStandardMaterial({color:0x948474,roughness:.82,metalness:.14,flatShading:true}))
+  const stone=track(new T.MeshStandardMaterial({color:0x786c63,roughness:.96,metalness:.04,bumpMap:grain,bumpScale:.055}))
+  const carve=track(new T.MeshStandardMaterial({color:0x948474,roughness:.9,metalness:.08,bumpMap:grain,bumpScale:.035}))
   const bronze=track(new T.MeshStandardMaterial({color:0x543c2c,roughness:.52,metalness:.65}))
   const emberMat=track(new T.MeshBasicMaterial({color:0xff7b29}))
   const flameOuter=track(new T.MeshBasicMaterial({color:0xff6a1a,transparent:true,opacity:.88}))
@@ -245,13 +299,20 @@ const bossRankStage=(()=>{
 
   // 1. Left Tall Carved Ancient Ruin Pillar (-10.9, -3.1)
   const lp=group(stage,-10.9,0,-3.1)
-  put(lp,new T.Mesh(cube,stone),0,.32,0).scale.set(1.9,.64,1.9)
-  put(lp,new T.Mesh(cube,carve),0,.78,0).scale.set(1.5,.28,1.5)
+  put(lp,new T.Mesh(block,stone),0,.32,0).scale.set(1.9,.64,1.9)
+  put(lp,new T.Mesh(block,carve),0,.78,0).scale.set(1.5,.28,1.5)
   for(let k=0;k<4;k++){
-   const blk=put(lp,new T.Mesh(cube,k%2?carve:stone),0,1.45+k*.92,0)
+   const blk=put(lp,new T.Mesh(block,k%2?carve:stone),0,1.45+k*.92,0)
    blk.scale.set(1.16-.04*k,.86,1.16-.04*k);blk.rotation.y=(k%2)?.04:-.03
+   // Recessed carved medallion and weathered gold-brown borders.
+   for(const side of [-1,1]){
+    const med=put(lp,new T.Mesh(ornament,bronze),0,1.45+k*.92,side*(.575-.02*k));med.rotation.y=side<0?PI:0
+    for(const x of [-.37,.37]){
+     const groove=put(lp,new T.Mesh(block,carve),x,1.45+k*.92,side*(.57-.02*k));groove.scale.set(.065,.68,.055)
+    }
+   }
   }
-  put(lp,new T.Mesh(cube,carve),0,4.78,0).scale.set(1.52,.36,1.48)
+  put(lp,new T.Mesh(block,carve),0,4.78,0).scale.set(1.52,.36,1.48)
   put(lp,new T.Mesh(rock,stone),.22,5.08,-.1).scale.set(.62,.38,.55)
 
   // Low broken ruin blocks along left cliff edge
@@ -259,14 +320,18 @@ const bossRankStage=(()=>{
    [-11.8,-1.2,1.1,.95,.9,.2],[-7.2,-4.7,1.4,.75,.85,-.15],[-5.8,-5.1,.95,.46,.72,.4],
    [6.4,-5.0,1.05,.52,.78,-.25],[11.6,-1.6,1.2,.85,.95,.3]
   ]){
-   const b=put(stage,new T.Mesh(cube,stone),rx,sy*.5,rz);b.scale.set(sx,sy,sz);b.rotation.y=ry
+   const b=put(stage,new T.Mesh(block,stone),rx,sy*.5,rz);b.scale.set(sx,sy,sz);b.rotation.y=ry
   }
 
   // Helper: Stone fire brazier with animated flame + warm light halo
   function addBrazier(x,z,h,scale=1){
    const g=group(stage,x,0,z)
-   put(g,new T.Mesh(cube,stone),0,h*.45,0).scale.set(1.15*scale,h*.9,1.15*scale)
-   put(g,new T.Mesh(cube,carve),0,h*.95,0).scale.set(1.42*scale,.24*scale,1.42*scale)
+   put(g,new T.Mesh(block,stone),0,h*.45,0).scale.set(1.15*scale,h*.9,1.15*scale)
+   put(g,new T.Mesh(block,carve),0,h*.95,0).scale.set(1.42*scale,.24*scale,1.42*scale)
+   for(const k of [-1,1]){
+    put(g,new T.Mesh(block,carve),0,h*.13,k*.53*scale).scale.set(1.25*scale,.16,.14*scale)
+    for(const o of [-.37,.37])put(g,new T.Mesh(block,carve),o*scale,h*.48,k*.56*scale).scale.set(.11*scale,h*.61,.10*scale)
+   }
    put(g,new T.Mesh(cyl,bronze),0,h+0.14*scale,0).scale.set(.56*scale,.28*scale,.56*scale)
    put(g,new T.Mesh(disk,emberMat),0,h+.27*scale,0).rotation.x=-PI/2
    const f1=put(g,new T.Mesh(cone,flameOuter),0,h+.58*scale,0);f1.scale.set(.22*scale,.78*scale,.22*scale)
@@ -297,6 +362,15 @@ const bossRankStage=(()=>{
   addFlag(-8.5,-4.35,4.15,1)
   addFlag(11.35,-3.75,4.35,1)
 
+  // Wear and broken stone follow the rear rim too, outside the fight boundary.
+  const rimRubble=new T.InstancedMesh(rock,stone,22),scatter=new T.Object3D()
+  for(let i=0;i<22;i++){
+   const ang=.2+rand()*(PI-.4),rad=11.9+rand()*.7
+   scatter.position.set(rad*cos(ang),.10+rand()*.095,2.4+rad*.76*sin(ang))
+   scatter.scale.set(.28+rand()*.65,.14+rand()*.23,.35+rand()*.48)
+   scatter.rotation.set(rand()*.4,rand()*TAU,rand()*.35);scatter.updateMatrix();rimRubble.setMatrixAt(i,scatter.matrix)
+  }
+  rimRubble.instanceMatrix.needsUpdate=true;stage.add(rimRubble)
   // Scattered perimeter rocks & mountain grass tufts (leaving center arena wide open!)
   const grassMat=track(new T.MeshStandardMaterial({color:0x4b5c34,roughness:.9,flatShading:true}))
   for(let i=0;i<34;i++){
@@ -313,37 +387,48 @@ const bossRankStage=(()=>{
  }
 
  function buildValleyAndWaterfalls(rand){
-  // 1. Left Himalayan Valley Wall (3D displaced ridge)
-  const leftMtn=buildMountainMesh(64,125,28,36,201,(x,z,n)=>{
-   const ridge=clamp((-x+16)/36,0,1.25)
-   const peak=Math.pow(ridge,1.35)*(26+14*Math.max(0,sin(z*.06+1.1)))
-   return -22+peak+n*5.2
-  })
-  leftMtn.position.set(-44,0,-58);stage.add(leftMtn)
+  // Full 360-degree scene: the same mountain terrain continues behind the
+  // arena and through both sides. Two layered rings provide genuine parallax.
+  const valleyMat=track(new T.MeshStandardMaterial({color:0x34413d,roughness:1,metalness:0}))
+  const valley=put(stage,new T.Mesh(track(new T.CircleGeometry(128,96)),valleyMat),0,-24.15,2.4)
+  valley.rotation.x=-PI/2;valley.name='Closed valley floor'
+  const nearRange=buildMountainRing(30,86,2.1,false)
+  buildMountainRing(72,126,5.3,true)
 
-  // 2. Right Himalayan Valley Wall (3D displaced ridge)
-  const rightMtn=buildMountainMesh(64,125,28,36,307,(x,z,n)=>{
-   const ridge=clamp((x+16)/36,0,1.25)
-   const peak=Math.pow(ridge,1.35)*(27+15*Math.max(0,cos(z*.055-.7)))
-   return -22+peak+n*5.4
-  })
-  rightMtn.position.set(44,0,-58);stage.add(rightMtn)
+  // Sparse dark alpine trees on lower slopes, batched in a single draw call.
+  const pineGeo=track(new T.ConeGeometry(1,1,6,1))
+  const pineMat=track(new T.MeshStandardMaterial({color:0x263b36,roughness:1,flatShading:true}))
+  const pines=new T.InstancedMesh(pineGeo,pineMat,144),d=new T.Object3D()
+  const ray=new T.Raycaster(),down=new V(0,-1,0)
+  nearRange.updateWorldMatrix(true,false)
+  let pineCount=0
+  for(let i=0;i<48;i++){
+   const ang=rand()*TAU,radius=35+rand()*16
+   const x=radius*cos(ang),z=2.4+radius*sin(ang),size=.95+rand()*1.45
+   ray.set(new V(x,60,z),down)
+   const hit=ray.intersectObject(nearRange,false)[0]
+   // Place every tree on the real rendered terrain, not an approximate height.
+   if(!hit||hit.point.y>13||hit.face.normal.y<.36)continue
+   const y=hit.point.y
+   for(let tier=0;tier<3;tier++){
+    d.position.set(x,y+size*(.45+.31*tier),z)
+    d.scale.set(size*(.58-.13*tier),size*(1.35-.15*tier),size*(.58-.13*tier))
+    d.rotation.set(0,ang*.7,0);d.updateMatrix();pines.setMatrixAt(pineCount++,d.matrix)
+   }
+  }
+  pines.count=pineCount;pines.instanceMatrix.needsUpdate=true;stage.add(pines)
 
-  // 3. Deep Panoramic Snow-Capped Backdrop Mountain Range
-  const farMtn=buildMountainMesh(240,95,52,24,509,(x,z,n)=>{
-   const distFactor=clamp((-z+28)/72,0,1.3)
-   const valleyDip=1-.42*Math.exp(-(x*x)/(34*34)) // valley opening directly behind boss!
-   const spire=Math.abs(sin(x*.052+.4))*16+Math.abs(cos(x*.095-.8))*10
-   return -24+distFactor*(26+spire)*valleyDip+n*5.5
-  })
-  farMtn.position.set(0,0,-88);stage.add(farMtn)
-
-  // 4. Distant Cliffside Temple Spire Silhouette on far-left ridge (echoing concept art)
-  const tmplMat=track(new T.MeshStandardMaterial({color:0x595154,roughness:.9,flatShading:true}))
-  const tmpl=group(stage,-34,6.2,-46)
-  put(tmpl,new T.Mesh(cube,tmplMat),0,1.2,0).scale.set(3.2,2.4,3.2)
-  put(tmpl,new T.Mesh(cone,tmplMat),0,4.2,0).scale.set(2.5,4.2,2.5)
-  put(tmpl,new T.Mesh(cone,tmplMat),0,6.6,0).scale.set(1.3,2.2,1.3)
+  // Carved ruined shrine on the slope; tapered octagonal roofs instead of boxes.
+  const tmplMat=track(new T.MeshStandardMaterial({color:0x6b5d57,roughness:.93,bumpMap:grain,bumpScale:.06}))
+  const roofMat=track(new T.MeshStandardMaterial({color:0x493a37,roughness:.83}))
+  const block=carvedBlockGeometry(),oct=track(new T.CylinderGeometry(1,1,1,8)),roof=track(new T.CylinderGeometry(.08,1,1,8))
+  const tx=-34,tz=-46,tr=hypot(tx,tz-2.4),ta=Math.atan2(tz-2.4,tx)
+  const tmpl=group(stage,tx,ridgeHeight(tr,ta,30,86,2.1,false)-.3,tz)
+  put(tmpl,new T.Mesh(block,tmplMat),0,.5,0).scale.set(4,1,4)
+  put(tmpl,new T.Mesh(oct,tmplMat),0,2,0).scale.set(1.4,2.6,1.4)
+  put(tmpl,new T.Mesh(roof,roofMat),0,3.8,0).scale.set(2.15,1.6,2.15)
+  put(tmpl,new T.Mesh(oct,tmplMat),0,4.9,0).scale.set(.85,1.1,.85)
+  put(tmpl,new T.Mesh(roof,roofMat),0,5.75,0).scale.set(1.35,1.5,1.35)
 
   // 5. Four Real Animated 3D Cascading Waterfalls plunging into the valley mist
   const waterTex=makeWaterTex()
@@ -371,8 +456,9 @@ const bossRankStage=(()=>{
 
   // 6. Volumetric Layered Valley Clouds & Mist below the summit rim
   const cloudCols=[0xd4dce8,0xc4c0ce,0xe4ccb8]
-  for(let i=0;i<18;i++){
-   const cx=(rand()-.5)*84,cy=-3.8-rand()*10.5,cz=-13-rand()*54
+  for(let i=0;i<26;i++){
+   const ang=rand()*TAU,rad=27+rand()*60
+   const cx=i<18?(rand()-.5)*84:rad*cos(ang),cy=-3.8-rand()*10.5,cz=i<18?-13-rand()*54:2.4+rad*sin(ang)
    const spMat=track(new T.SpriteMaterial({map:haze,color:cloudCols[i%3],transparent:true,opacity:.26+rand()*.22,depthWrite:false}))
    const sp=put(stage,new T.Sprite(spMat),cx,cy,cz)
    const sc=18+rand()*26
@@ -486,8 +572,17 @@ const bossRankStage=(()=>{
   focus.copy(hero.p)
   arrival=0;travelView=0
   orbit.yaw=0;orbit.pitch=0;orbit.id=null
-  if(typeof bossRankAnim!=='undefined')bossRankAnim.resetState(true)
+  if(typeof bossRankAnim!=='undefined'){bossRankAnim.resetState(true);bossRankAnim.startEntry()}
   if(typeof bossRankPlay!=='undefined')bossRankPlay.start()
+ }
+
+ // Entry camera: wide frontal view of all four arms, easing back into play.
+ function introCamera(){
+  const a=bossRankAnim.state.timer,back=ease((a-2.35)/.9),push=ease(a/.95)*(1-back)
+  cam.clearViewOffset();cam.fov=61-5*back;cam.updateProjectionMatrix()
+  const recoil=(window.gameSettings?.shake!==false&&a>=.98)?Math.exp(-(a-.98)*4)*.095*sin((a-.98)*38):0
+  cam.position.set(.65*(1-back)-.65*push,4.5+recoil-1.95*back,17.5-2.1*push-6.4*back)
+  cam.lookAt(0,6.2-1.4*back,-19.5+3*back);cam.updateMatrixWorld()
  }
 
  // LOCKED FORWARD CAMERA: Always faces forward toward the giant Asur (never rotates behind!)
@@ -519,7 +614,7 @@ const bossRankStage=(()=>{
 
  return {
   halfWidth,halfDepth:9.4,obstacles,
-  floor,build,weather,bound,start,camera,clear,
+  floor,build,weather,bound,start,camera,introCamera,clear,
   status:()=>typeof bossRankAnim!=='undefined'?bossRankAnim.status():'चरण 3 प्रीव्यू'
  }
 })()

@@ -23,6 +23,7 @@ const bossRankPlay=(()=>{
 
  const st={
   active:false,
+  intro:false,
   finished:false,
   timeLeft:CHALLENGE_SEC,
   score:0,
@@ -68,6 +69,7 @@ const bossRankPlay=(()=>{
   const s=document.createElement('style')
   s.id='brGameplayCss'
   s.textContent=`
+body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body.bossRankIntro #numbers,body.bossRankIntro #brHud,body.bossRankIntro #brAimReticle,body.bossRankIntro #aimSwitchBtn{display:none!important}
 #brHud{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:26;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;font-family:'Noto Sans Devanagari',system-ui,sans-serif}
 #brHud[hidden]{display:none!important}
 .br-top{display:flex;align-items:center;gap:10px;background:rgba(12,10,16,.78);border:1px solid rgba(255,204,102,.42);border-radius:999px;padding:4px 14px;box-shadow:0 4px 16px rgba(0,0,0,.45)}
@@ -346,7 +348,7 @@ const bossRankPlay=(()=>{
  }
 
  function cycleAimTarget(){
-  if(state!=='play')return null
+  if(state!=='play'||st.intro)return null
   if(place===11&&st.active&&!st.finished){
    const list=validKeys()
    if(list.length<=1){
@@ -378,6 +380,7 @@ const bossRankPlay=(()=>{
 
  function getAimTarget(){
   if(place===11&&st.active&&!st.finished){
+   if(st.intro)return null
    return ensureValidTarget()
   }
   if(manualStoryTarget&&enemies.includes(manualStoryTarget)&&manualStoryTarget.hp>0&&!manualStoryTarget.shifting){
@@ -388,7 +391,7 @@ const bossRankPlay=(()=>{
  }
 
  function onHit(e,raw,kind,source){
-  if(!st.active||st.finished||!e||e.type!=='bossRankPart')return
+  if(!st.active||st.intro||st.finished||!e||e.type!=='bossRankPart')return
   const key=e.partKey
   const dmg=Math.max(1,Math.round(raw))
 
@@ -539,6 +542,8 @@ const bossRankPlay=(()=>{
  function start(){
   loadBest()
   st.active=true
+  st.intro=true
+  document.body.classList.add('bossRankIntro')
   st.finished=false
   st.timeLeft=CHALLENGE_SEC
   st.score=0
@@ -565,12 +570,16 @@ const bossRankPlay=(()=>{
   mountUI()
   syncProxyPositions()
   updateHUD()
-  say('बॉस रैंक फाइट शुरू! धनुष से असुर के चारों हाथ तोड़ें!',2.6)
  }
 
  function tick(dt){
   if(!st.active)return
   if(st.finished)return
+  if(st.intro){
+   if(typeof bossRankAnim!=='undefined'&&bossRankAnim.state.mode==='entry')return
+   st.intro=false;document.body.classList.remove('bossRankIntro');clearControls()
+   syncProxyPositions();updateHUD();return
+  }
   // Keep camera strictly locked forward (never rotates behind!)
   orbit.yaw=0;orbit.pitch=0;orbit.id=null
 
@@ -611,6 +620,7 @@ const bossRankPlay=(()=>{
 
  function clear(){
   st.active=false
+  st.intro=false;document.body.classList.remove('bossRankIntro')
   st.finished=false
   clearProxies()
   if(hudEl)hudEl.hidden=true
@@ -624,7 +634,7 @@ const bossRankPlay=(()=>{
 
  // Also show Manual Aim Switch button in Story Mode during play
  function syncSwitchButtonVisibility(){
-  if(state==='play'&&!story.active&&!defeat.active&&!agni.active){
+  if(state==='play'&&!st.intro&&!story.active&&!defeat.active&&!agni.active){
    mountAimSwitchButton()
    if(switchBtn)switchBtn.hidden=false
   }else if(switchBtn){

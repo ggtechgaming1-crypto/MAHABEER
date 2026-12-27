@@ -312,6 +312,7 @@ $('continue').onclick=()=>{
 $('back').onclick=()=>menu('title')
 $('pause').onclick=()=>menu('pause')
 function press(key){
+ if(place===11&&typeof bossRankPlay!=='undefined'&&bossRankPlay.state.intro)return
  if(grabMove.active){grabMove.input(key);return}
  if(key==="KeyG"){grabMove.start();return}
  if(agni.active&&key==='KeyK'&&agni.fired&&agni.flight>.45)agni.stop()
@@ -1355,6 +1356,7 @@ function combat(dt){
  }
 }
 function play(dt){
+ if(place===11&&typeof bossRankPlay!=='undefined'&&bossRankPlay.state.intro){pose();return}
  if(grabMove.active){grabMove.step(dt);return}
  grabMove.left=Math.max(0,grabMove.left-dt)
  chargeLesson.tick(dt)
@@ -1600,6 +1602,7 @@ function attackShot(){
 
 let travelView=0,attackZoom=0,camSmoothPos=null,camSmoothLook=null
 function camera(dt){
+ if(place===11&&typeof bossRankPlay!=='undefined'&&bossRankPlay.state.intro){camSmoothPos=camSmoothLook=null;bossRankStage.introCamera();return}
  // Slow the actual camera dolly during a live held bow, not cutscenes or free movement.
  if(state==='play'&&archery.drawing&&!archery.released&&!story.active&&!film.active&&!rain.casting&&!agni.active&&!grabMove.active)dt*=BOW_HOLD_RATE
  if(grabMove.active){grabMove.camera(dt);return}
@@ -2227,7 +2230,7 @@ function chargedPose(h){
 }
 
 function cinematic(){
- return grabMove.active||agni.active||defeat.active||story.active||abyss.locked||film.active||rain.casting||archery.spoken||!!archery.pending
+ return (place===11&&typeof bossRankPlay!=='undefined'&&bossRankPlay.state.intro)||grabMove.active||agni.active||defeat.active||story.active||abyss.locked||film.active||rain.casting||archery.spoken||!!archery.pending
 }
 const orbit={
  yaw:0,pitch:0,id:null,
@@ -2269,7 +2272,7 @@ const floatingPad={
 }
 // A charged bow camera is not an input lock for the left movement stick.
 function movementLocked(){
- return grabMove.active||agni.active||defeat.active||story.active||abyss.locked||film.active||rain.casting
+ return (place===11&&typeof bossRankPlay!=='undefined'&&bossRankPlay.state.intro)||grabMove.active||agni.active||defeat.active||story.active||abyss.locked||film.active||rain.casting
 }
 r.domElement.onpointerdown=e=>{
  if(state!=='play'||graphicsLost||chargeLesson.active())return

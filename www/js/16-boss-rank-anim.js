@@ -10,7 +10,8 @@ const bossRankAnim=(()=>{
  const ARM_KEYS=['spear','mace','axe','sword']
  const BASE_ROOT=new V(0,-7.8,-22.2)
  const state={
-  mode:'idle', // 'idle' | 'attack' | 'fall' | 'stunned' | 'recover'
+  mode:'idle', // 'entry' | 'idle' | 'attack' | 'fall' | 'stunned' | 'recover'
+  entryRoared:false,entryDust:false,
   attackKey:null,
   phase:'windup', // 'windup' | 'strike' | 'recover'
   timer:0,
@@ -30,7 +31,9 @@ const bossRankAnim=(()=>{
   sweepSparkT:0
  }
  let fxGroup=null,teleMesh=null,teleMat=null,shockMesh=null,shockMat=null,stunRing=null,stunMat=null
- let slashArc=null,slashMat=null,thrownSpear=null
+ let slashArc=null,slashMat=null,thrownSpear=null,entryWave=null,entryWaveMat=null
+ let roarSource=null,roarBuffer=null,roarContext=null
+ const ENTRY_SEC=3.25
  let testBar=null
  const dustPuffs=[]
  const dirtChunks=[]
@@ -50,10 +53,11 @@ const bossRankAnim=(()=>{
  }
 
  function clear(){
+  stopRoar()
   clearFXParticles()
   if(fxGroup&&fxGroup.parent)fxGroup.parent.remove(fxGroup)
   fxGroup=null;teleMesh=null;teleMat=null;shockMesh=null;shockMat=null;stunRing=null;stunMat=null
-  slashArc=null;slashMat=null;thrownSpear=null
+  slashArc=null;slashMat=null;thrownSpear=null;entryWave=null;entryWaveMat=null
   if(testBar&&testBar.parentElement)testBar.remove()
   testBar=null
   for(const d of disposables){try{d.dispose()}catch(_){}}
@@ -63,7 +67,9 @@ const bossRankAnim=(()=>{
 
  function resetState(keepAuto=true){
   state.mode='idle';state.attackKey=null;state.phase='windup';state.timer=0;state.stunTimer=0
-  state.nextAuto=2.2;state.autoIdx=0
+  state.nextAuto=2.2;state.autoIdx=0;state.entryRoared=false;state.entryDust=false
+  if(entryWave)entryWave.visible=false
+  stopRoar()
   state.spearLaunched=false;state.maceImpacted=false;state.sweepSparkT=0
   if(!keepAuto)state.autoCycle=false
   for(const k of ARM_KEYS){state.broken[k]=false;state.hitFlash[k]=0;state.breakAnim[k]=0}
@@ -143,6 +149,10 @@ const bossRankAnim=(()=>{
   slashArc=put(fxGroup,new T.Mesh(track(new T.RingGeometry(6.5,12.2,40,1,-PI*.82,PI*.64)),slashMat),0,1.05,-4.5)
   slashArc.rotation.x=-PI/2;slashArc.visible=false
 
+  // A pale expanding pressure front, not a damaging attack telegraph.
+  entryWaveMat=track(new T.MeshBasicMaterial({color:0xf3e1c9,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide}));
+  entryWave=put(fxGroup,new T.Mesh(track(new T.RingGeometry(.79,1,56)),entryWaveMat),0,.12,-13.5);
+  entryWave.rotation.x=-PI/2;entryWave.visible=false;
   thrownSpear=buildThrownSpear()
   fxGroup.add(thrownSpear)
 
@@ -286,7 +296,7 @@ const bossRankAnim=(()=>{
  }
 
  function startAttack(key){
-  if(!ATTACKS[key]||state.broken[key])return false
+  if(state.mode==='entry'||!ATTACKS[key]||state.broken[key])return false
   if(state.mode==='fall'||state.mode==='stunned'||state.mode==='recover')return false
   state.mode='attack';state.attackKey=key;state.phase='windup';state.timer=0
   state.spearLaunched=false;state.maceImpacted=false;state.sweepSparkT=0
@@ -358,6 +368,73 @@ const bossRankAnim=(()=>{
   rot.x+=(tx-rot.x)*k;rot.y+=(ty-rot.y)*k;rot.z+=(tz-rot.z)*k
  }
 
+ // Original procedural creature vocalization. A rough low voice and filtered
+ // breath/noise create a single non-musical growl-to-roar, routed through SFX.
+ function stopRoar(){
+  if(roarSource){try{roarSource.stop()}catch(_){}roarSource=null}
+ }
+ function playRoar(){
+  if(!audio||muted)return
+  const volume=window.gameSettings?.sfxVol??1
+  if(volume<=.01)return
+  if(roarContext!==audio||!roarBuffer){
+   roarContext=audio
+   const rate=24000,dur=2.05
+   roarBuffer=audio.createBuffer(1,Math.floor(rate*dur),rate)
+   const out=roarBuffer.getChannelData(0)
+   let phase=0,sub=0,nLow=0,nMid=0,rng=7771
+   const noise=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/2147483648-1}
+   for(let i=0;i<out.length;i++){
+    const x=i/rate,u=x/dur
+    const env=Math.min(1,x/.15)*Math.pow(Math.max(0,1-u),.75)
+    const f=62+28*Math.sin(Math.PI*u)-20*u+5*Math.sin(19*x)+2*noise()
+    phase+=TAU*f/rate;sub+=TAU*(f*.49)/rate
+    const pulse=Math.tanh(2.7*(Math.sin(phase)+.52*Math.sin(phase*2+.8)+.28*Math.sin(phase*3)))
+    const n=noise();nLow+=(n-nLow)*.035;nMid+=(n-nMid)*.16
+    const rough=pulse*(.72+.28*Math.sin(91*x))+Math.sin(sub)*.34
+    const throat=(Math.sin(phase*4)*.15+Math.sin(phase*7)*.085)*(1+.23*Math.sin(13*x))
+    out[i]=Math.tanh(env*(rough*.73+throat+(nMid-nLow)*.63+n*.065))*.83
+   }
+  }
+  stopRoar()
+  const src=audio.createBufferSource(),g=audio.createGain(),lp=audio.createBiquadFilter()
+  src.buffer=roarBuffer;g.gain.value=.82*volume;lp.type='lowpass';lp.frequency.value=2000
+  src.connect(lp).connect(g).connect(getSfxBus()||audio.destination)
+  roarSource=src;src.onended=()=>{if(roarSource===src)roarSource=null;src.disconnect();lp.disconnect();g.disconnect()}
+  src.start()
+ }
+ function startEntry(){
+  state.mode='entry';state.timer=0;state.entryRoared=false;state.entryDust=false
+  state.attackKey=null;hideTelegraph()
+ }
+ function entryPose(rig,dt){
+  state.timer=Math.min(ENTRY_SEC,state.timer+dt)
+  const a=state.timer
+  const spread=ease((a-.28)/.76)*(1-ease((a-2.30)/.86))
+  const anticipate=ease(a/.27)*(1-ease((a-.27)/.58))
+  const roaring=ease((a-.9)/.15)*(1-ease((a-2.12)/.33))
+  rig.root.position.copy(BASE_ROOT)
+  rig.waist.rotation.set(.09*anticipate-.045*spread,0,0)
+  rig.torso.position.y=.8+.44*spread-.15*anticipate
+  rig.torso.rotation.set(.15*anticipate-.18*spread,0,.016*sin(a*19)*roaring)
+  rig.head.rotation.set(.16*anticipate-.34*spread+.03*sin(a*23)*roaring,0,0)
+  rig.jaw.rotation.x=.04+.74*roaring
+  for(const key of ARM_KEYS){
+   const arm=rig.arms[key],s=arm.side,upper=key==='spear'||key==='axe'
+   arm.shoulder.rotation.set(arm.baseS.x+.21*anticipate-.16*spread,arm.baseS.y*(1-.72*spread),arm.baseS.z+s*((upper?.43:-.33)*spread-.16*anticipate))
+   arm.elbow.rotation.set(arm.baseE.x*(1-.7*spread)+.12*anticipate,arm.baseE.y*(1-.8*spread),arm.baseE.z*(1-.72*spread))
+  }
+  if(a>=.98&&!state.entryRoared){state.entryRoared=true;playRoar()}
+  const w=clamp((a-.98)/1.52,0,1)
+  if(entryWave){entryWave.visible=a>=.98&&w<1;entryWave.scale.set(1+27*w,1+27*w,1);entryWaveMat.opacity=.52*Math.sin(PI*w)}
+  if(a>=1.56&&!state.entryDust){state.entryDust=true;spawnDustImpact(-6,-3.7,.75,7);spawnDustImpact(6,-3.7,.75,7)}
+  if(a>=ENTRY_SEC){
+   rig.jaw.rotation.x=.04
+   if(entryWave)entryWave.visible=false
+   state.mode='idle';state.timer=0;state.nextAuto=1.8
+  }
+ }
+
  function tick(dt=.016,now=t){
   const rig=bossRankAsur.rig
   if(!rig)return
@@ -381,7 +458,8 @@ const bossRankAnim=(()=>{
   }
 
   // --- STATE 1: IDLE / AUTO ATTACK CYCLE ---
-  if(state.mode==='idle'){
+  if(state.mode==='entry'){entryPose(rig,dt)}
+  else if(state.mode==='idle'){
    const br=sin(now*1.35)
    rig.root.position.lerp(BASE_ROOT,blend)
    lerpRot(rig.waist.rotation,0,0,0,blend)
@@ -711,7 +789,7 @@ const bossRankAnim=(()=>{
  }
 
  return {
-  buildFX,tick,clear,resetState,status,
+  buildFX,tick,clear,resetState,status,startEntry,ENTRY_SEC,
   startAttack,triggerHitReact,breakHand,startStunFall,startRecovery,
   getActiveZone:()=>state.attackKey&&ATTACKS[state.attackKey]?ATTACKS[state.attackKey].zone:null,
   get state(){return state}
