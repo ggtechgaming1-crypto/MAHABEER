@@ -1258,11 +1258,12 @@ const mahaveerV10 = (() => {
   // Notify Three once per joint, rather than once per Euler component.
   r.set(r.x+(x-r.x)*mix,r.y+(y-r.y)*mix,r.z+(z-r.z)*mix);
  }
- function setAnatomicalHand(hand,mode,weapon=null,blend=1,animate=false,fastRun=0) {
+ function setAnatomicalHand(hand,mode,weapon=null,blend=1,animate=false,fastRun=0,lag=0) {
   const rig=hand.userData.handRig;if(!rig)return;
   const {wrist,bones,s,mirror}=rig, grip=mode==='sword'||mode==='bow', draw=mode==='draw';
 
   const angles=fingerAngles[mode]||fingerAngles.idle;
+  const walking=mode==='stride',curl=walking?clamp(fastRun,0,1):0;
   const q=clamp(blend,0,1);
   const now=performance.now(),dt=clamp((now-(rig.lastTime??now))/1000,0,.05);rig.lastTime=now;
   // A switched socket is already carrying the weapon on this frame.
@@ -1271,16 +1272,16 @@ const mahaveerV10 = (() => {
 
   for(let i=0;i<4;i++){
    const k=1+i*3;
-   bendFinger(mix,bones[k],angles[i][0]*q,0,mirror*(i-1.5)*(mode==='open'?.07:mode==='idle'?.025:.012));
-   bendFinger(mix,bones[k+1],angles[i][1]*q,0,0);
-   bendFinger(mix,bones[k+2],angles[i][2]*q,0,0);
+   bendFinger(mix,bones[k],T.MathUtils.lerp(angles[i][0],fingerAngles.run[i][0],curl)*q,0,mirror*(i-1.5)*(mode==='open'?.07:mode==='idle'?.025:.012));
+   bendFinger(mix,bones[k+1],T.MathUtils.lerp(angles[i][1],fingerAngles.run[i][1],curl)*q,0,0);
+   bendFinger(mix,bones[k+2],T.MathUtils.lerp(angles[i][2],fingerAngles.run[i][2],curl)*q,0,0);
   }
   const thumb=grip?thumbGrip:draw?thumbDraw:mode==='open'?thumbOpen:thumbRest;
-  bendFinger(mix,bones[13],thumb[0]*q,mirror*(grip?-.81:.12),mirror*(grip?-.79:draw?.28:.10)*q);
-  bendFinger(mix,bones[14],thumb[1]*q,0,mirror*(grip?-.20:.12)*q);
+  bendFinger(mix,bones[13],(thumb[0]+.12*curl)*q,mirror*(grip?-.81:.12-.25*curl),mirror*(grip?-.79:draw?.28:.10)*q);
+  bendFinger(mix,bones[14],(thumb[1]+.14*curl)*q,0,mirror*(grip?-.20:.12)*q);
   bendFinger(mix,bones[15],thumb[2]*q,0,mirror*(grip?.13:.04)*q);
-  const neutral=rig.neutral.setFromEuler(rig.tilt.set(mode==='run'?.12:draw?-.12:mode==='release'?-.22:.035,
-    mode==='idle'?s*PI*.48:mode==='run'?s*PI*(.48-.035*fastRun):0,s*(mode==='run'?.045:.025)));
+  const neutral=rig.neutral.setFromEuler(rig.tilt.set(walking?.035+.061*curl-.078*lag:mode==='run'?.12:draw?-.12:mode==='release'?-.22:.035,
+    walking?s*(PI*.48-.17*curl+.105*lag):mode==='idle'?s*PI*.48:mode==='run'?s*PI*(.48-.035*fastRun):0,s*(walking?.025+.05*lag:mode==='run'?.045:.025)));
   if(grip&&weapon){
    const x=rig.side.set(0,1,0).applyQuaternion(weapon.quaternion).normalize();
    if((rig.mode===mode?x.dot(rig.axis):x.x)<0)x.negate();

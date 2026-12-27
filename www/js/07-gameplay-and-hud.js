@@ -861,13 +861,13 @@ function clampPosition(p){
 // Movement is sampled after collision resolution. Never push the player,
 // update a hitbox or advance the gameplay clock from the animation.
 const veerGait={
- phase:0,pace:0,drive:0,weight:0,bank:0,load:0,dx:0,dz:-1,
+ phase:0,pace:0,drive:0,weight:0,bank:0,load:0,brake:0,dx:0,dz:-1,
  ac:n=>Math.acos(clamp(n,-1,1)),
  feet:[{hip:new V(),upper:new T.Quaternion()},{hip:new V(),upper:new T.Quaternion()}],handoff:0,sole:new T.Quaternion(),ankle:new T.Quaternion(),
  headNet:new T.Quaternion(),headDamped:new T.Quaternion(),
  reset(){
   this.handoff=0
-  this.pace=this.drive=this.bank=this.weight=this.load=0
+  this.pace=this.drive=this.bank=this.weight=this.load=this.brake=0
   this.phase=.22;this.dx=0;this.dz=-1
   for(const foot of this.feet)foot.planted=false
  },
@@ -901,20 +901,25 @@ const veerGait={
   this.handoff=0
   const vx=h.p.x-x,vz=h.p.z-z,d=hypot(vx,vz),speed=d/dt
   if(speed>16.5){this.reset();return}
-  if(speed<.06&&!this.weight)return
+  if(speed<.06&&!this.weight)return !archery.drawing&&archery.follow<=0&&shot<=0
   const lerp=T.MathUtils.lerp, smooth=k=>1-Math.exp(-k*dt)
   const change=h.body.rotation.y-yaw
   const turning=clamp(Math.atan2(sin(change),cos(change))/(7.5*dt),-1,1)
-  this.bank=lerp(this.bank,turning,smooth(11))
+  // Retain a braking step when the stick reverses. Only visual joints
+  // respond to this impulse; velocity, facing and attack clocks stay authoritative.
+  const reversal=speed>.06?Math.max(0,-(vx*this.dx+vz*this.dz)/d):0
+  const braking=Math.max(reversal,ease((this.pace-speed)/3),.58*Math.abs(turning))
+  this.brake=lerp(this.brake,braking,smooth(braking>this.brake?21:8))
+  this.bank=lerp(this.bank,turning,smooth(10))
   this.load=lerp(this.load,clamp((speed-this.pace)/2.8,-1,1),smooth(13))
   this.pace=lerp(this.pace,speed,smooth(16))
   this.drive=lerp(this.drive,ease((speed-1.85)/4.15),smooth(11))
   const moving=speed>.06
-  this.weight=clamp(this.weight+(moving?8.4:-6.2)*dt,0,1)
-  if(!this.weight){this.reset();return}
+  this.weight=clamp(this.weight+(moving?7.8:-5.3)*dt,0,1)
+  if(!this.weight){this.reset();return true}
   if(moving){
    const blend=smooth(24)
-   if(this.weight<=dt*8.45){this.dx=vx/d;this.dz=vz/d}
+   if(this.weight<=dt*7.85){this.dx=vx/d;this.dz=vz/d}
    this.dx=lerp(this.dx,vx/d,blend);this.dz=lerp(this.dz,vz/d,blend)
   }
   const prevPhase=this.phase
@@ -942,16 +947,17 @@ const veerGait={
   const c=cos(h.body.rotation.y),s=sin(h.body.rotation.y)
   const side=this.dx*c-this.dz*s,front=-this.dz*c-this.dx*s
   const q=this.drive,w=ease(this.weight),fast=legsOnly?0:this.fastBlend()
-  const settle=1-.65*fast, runMotion=1+.2*fast
+  const settle=1-.54*fast, cut=this.brake*w
   // Walking has double support; AAA athletic sprinting has crisp flight phase & ground-push spring.
   const length=this.length()
   const duty=lerp(.568,.224,q)
   const a=this.phase*TAU,sway=-sin(a),swingLeg=cos(a+.20)
   const step=cos(2*a-1.22)
-  const hipX=w*runMotion*(settle*((.062-.022*q)*sway-.042*side*step)+.055*this.bank*q)
+  const idle=1-w,breath=sin(t*2.48)
+  const hipX=w*(settle*((.052-.016*q)*sway-.038*side*step)-.058*this.bank*q)+idle*.014*sin(t*1.32)
   // Lower on the support leg, rise in flight. Both legs share this
   // vertical target. Reach is bounded below before solving the knees.
-  let pelvis=lerp(1.29,1.226-.022*q-(.017+.014*q)*cos(2*a-.93)-.018*Math.abs(this.load),w)
+  let pelvis=lerp(1.29,1.23-.023*q-(.015+.008*q)*cos(2*a-1.05)-.02*Math.abs(this.load),w)-.093*cut
   for(let i=0;i<2;i++){
    const leg=h.legs[i],sign=leg.s,f=this.feet[i]
    const phase=(this.phase+.5*i)%1
@@ -960,20 +966,22 @@ const veerGait={
    // Replant under the hip without reaching past the knee's extension
    // limit just before touchdown. Preserve velocity at both boundaries.
    const arc2=u*(1-u)
-   const swing=ease(u)+(1.58+1.12*q)*arc2*arc2*(1-2*u)
-   const along=length*(.46*duty-phase+swing)
+   // Heel trails the hip on recovery. Bring the shin through later, then
+   // match ground speed before touchdown (zero slope at both endpoints).
+   const swing=ease(u)+arc2*arc2*((1.15+1.05*q)*(1-2*u)-.38*q)
+   const along=length*(.46*duty-phase+swing)*(1-.28*cut)
    const toeOff=ease((stance-.56)/.44)*(1-ease((u-.22)/.58))
    const heelStrike=(1-ease(stance/.22))+ease((u-.72)/.28)
    // Crisp plantar-flexion push-off and athletic dorsiflexion before strike.
    f.pitch=w*(.32+.68*Math.max(0,front))*((.24-.14*q)*heelStrike-(.41+.355*q)*toeOff-(.20+.26*q)*sin(PI*ease(u/.56)))
    const sn=sin(f.pitch),cs=cos(f.pitch)
    const edge=sn>0?.126:-.258
-   const heelKick=w*arc*arc*(.10+(.145+.245*Math.max(0,front))*q)*(1+.59*cos(PI*u))
+   const heelKick=w*arc*arc*(.084+(.10+.13*fast+.092*Math.max(0,front))*q)*(1+.68*cos(PI*u))*(1-.33*cut)
    f.y=.152*cs+edge*sn+.004+heelKick
-   f.x=sign*(.272-.096*w+.058*arc*w+.052*w*Math.abs(side))+w*side*along*.78
+   f.x=sign*(.251-.087*w+.035*arc*w+.052*w*Math.abs(side)+.081*cut)+w*side*along*.78
    if(f.x*sign<.064)f.x=sign*.064
    const rollZ=.147*sn+edge*(1-cs)
-   f.z=sign*(.036*(1-w)+.075*w*Math.abs(side))-w*front*along+rollZ+.145*q*w*arc*arc
+   f.z=sign*(.036*(1-w)+.075*w*Math.abs(side))-w*front*along+rollZ+.125*q*w*arc*arc*front
    // Ground-contact foot locking prevents sliding/skating during turns & acceleration.
    if(phase<duty&&w>.08){
     if(!f.planted){
@@ -1014,30 +1022,35 @@ const veerGait={
   }
   // Counter-rotate against the same support leg at every speed. A small
   // phase lag lets the shoulder follow the pelvis into turns and braking.
-  const lean=w*((.053+.205*q)*front+.059*this.load)
-  const upperAngle=a-.18-.08*q
-  const turn=w*((.097+.034*q-.038*fast)*cos(upperAngle)*front+.095*this.bank-.062*side)
-  const roll=w*(.028*settle*sway+.095*this.bank-(.05+.038*q)*side)
-  h.chest.position.set(hipX,pelvis+.047+.007*sin(t*3)*(1-w)+.006*w*step,-.049*w*front*(.55+.45*q))
+  const lean=w*((.048+.157*q+.038*fast)*front+.094*this.load)+.063*cut+.022*idle
+  const upperAngle=a-.32-.13*q
+  const turn=w*((.084+.068*q)*cos(upperAngle)*front+.15*this.bank-.068*side)+idle*.019*sin(t*1.32)
+  const roll=w*(.026*settle*sway+.146*this.bank-(.054+.036*q)*side)
+  h.chest.position.set(hipX,pelvis+.047+.009*breath*idle+.004*w*step,-.049*w*front*(.55+.45*q))
   h.chest.rotation.set(-lean,turn,roll,'YXZ')
   // Keep the neck at its original attachment; stabilize the actual head orientation
   // relative to the actor, including inherited chest twist. At full run retain 10%.
-  h.head.rotation.set(.86*lean+.014*w*step,-.86*turn+.16*this.bank*w+.07*sin(t*1.6)*(1-w),-.84*roll)
+  h.head.rotation.set(.86*lean+.009*w*step,-.86*turn+.16*this.bank*w+.034*sin(t*1.6)*idle,-.84*roll)
   this.headNet.multiplyQuaternions(h.chest.quaternion,h.head.quaternion)
   this.headDamped.identity().slerp(this.headNet,1-.9*w*q)
   h.head.quaternion.copy(h.chest.quaternion).invert().multiply(this.headDamped)
-  // Keep the hands below the ribs. Avoid a spike in elbow flexion as
-  // the walk becomes a run. Swing opposite the advancing thigh.
+  // The eyes lead a change of direction, while the trailing elbow
+  // opens and the other forearm folds towards the ribs.
+  h.head.rotateY(.11*this.bank*w)
   for(let sign=-1;sign<=1;sign+=2){
    const arm=sign<0?h.left:h.right
    const pump=sign*cos(upperAngle)*front
-   const follow=sign*cos(upperAngle-.37)*front
-   const shX=-.045+w*(.032*q+(.235+.093*q)*pump-.045*this.load)
-   const shY=w*(-sign*(.063+.024*q+.041*pump)-.065*side)
-   const shZ=sign*(.076+.04*w-.026*w*pump)-.035*w*side
+   const follow=sign*cos(upperAngle-.43)*front
+   const outside=Math.max(0,sign*this.bank)
+   const reach=w*(.285+.265*q+.075*fast)
+   arm.shoulder.position.z-=.043*w*pump
+   arm.shoulder.position.y+=.012*w*follow+.004*idle*breath
+   const shX=-.055-.17*q*w+reach*pump-.055*w*this.load+.018*idle*sign*breath
+   const shY=w*(-sign*(.095+.061*q+.064*pump)-.085*side)
+   const shZ=sign*(.091+.047*w-.043*w*pump+cut*(.12+.24*outside))-.049*w*side
    arm.shoulder.rotation.set(shX,shY,shZ,'YXZ')
-   const elX=.232+.013*sign+w*(.185+.409*q+.084*follow-.032*this.load)
-   arm.elbow.rotation.set(elX,0,-sign*(.105-.052*w))
+   const elX=.26+.012*sign+w*(.145+.62*q+.115*fast+(.065+.18*q)*follow-.11*cut)
+   arm.elbow.rotation.set(elX,0,-sign*(.091-.064*w+.066*w*pump))
   }
  }
 }

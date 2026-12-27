@@ -258,7 +258,19 @@ function pose(gait=false){
  const handMode= dash>0?'open':run>.45?'run':'idle';
  const leftMode=bowOut?'bow':handMode;
  const rightMode=archery.drawing?'draw':archery.follow>0?'release':swordOut?'sword':handMode;
- const runningWrist=gait&&!swordOut&&!bowOut?veerGait.fastBlend():0;
+ // Keep weapon grips on their original path. Free hands follow the
+ // forearm a fraction of a beat later, with relaxed fingers at low speed.
+ if(gait&&!swordOut&&!bowOut&&!archery.drawing){
+  const weight=ease(veerGait.weight),drive=veerGait.drive
+  const lag=cos(veerGait.phase*TAU-.94)*weight
+  for(let sign=-1;sign<=1;sign+=2){
+   const hand=(sign<0?h.left:h.right).hand
+   const tension=weight*(.24+.63*drive+.075*sign*lag+.05*veerGait.brake)
+   mahaveerV10.setAnatomicalHand(hand,'stride',null,1,true,tension,sign*lag)
+  }
+  return
+ }
+ const runningWrist=0;
  if(!bowOut)mahaveerV10.setAnatomicalHand(h.left.hand,leftMode,null,1,true,runningWrist);
  if(!archery.drawing)mahaveerV10.setAnatomicalHand(h.right.hand,rightMode,swordOut?h.blade:null,1,true,runningWrist);
 }
