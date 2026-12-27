@@ -1388,6 +1388,9 @@ const contact={
   if(e.fury||e.type==='warlord'&&e.wind>0||e.type==='keeper'&&!e.open||e.shifting||e.finishReady)return
   const u=clamp(1-e.jolt/.31,0,1),a=e.force*sin(PI*Math.pow(u,.52))*(1-.52*u),s=e.side*a,z=(e.recoilDepth||0)*a
   const b=joints.bend
+  // The giant snake's chest aliases its entire body; humanoid hip recoil
+  // would tilt the grounded coil into the soil. Recoil its head only.
+  if(e.type==='mahanaga'){b(e,e.head,.20*z,-.15*s,.11*s);mahaLiveCoil(e,e.head.position.y);return}
   b(e,e.chest,.36*z,.40*s,-.28*s,.055*a);b(e,e.neck||e.head,.24*z,-.22*s,.16*s)
   for(const arm of e.arms)b(e,arm.upper,-.23*z,.22*s,.16*arm.s*a)
   for(const leg of e.legs){b(e,leg.thigh,.15*z);b(e,leg.knee,-.25*a)}

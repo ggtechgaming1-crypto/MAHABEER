@@ -1042,6 +1042,11 @@ const defeat={
   const knee=ease((t-.45)/.66),fall=ease((t-1.12)/.78)
   const down=king?fall:mace?fall:0
   const wobble=sin(14*t)*.07*(1-fall)
+  if(e.type==='mahanaga'){
+   mahaDeathPose(e,t)
+  }else if(e.serpentTube){
+   smallNagaDeath(e,ease((t-.30)/1.4))
+  }else{
   e.body.position.y=this.height*(1-ease(t/.56))-.56*knee*(1-down)+.29*down
   this.bend(e.body,(king?1.54:-1.55)*down,this.yaw,wobble)
   this.bend(e.chest,(.5*recoil-.23-.25*knee)*(1-down)-(keeper?.7*fall:0),-.26*recoil,.19*recoil)
@@ -1055,6 +1060,7 @@ const defeat={
    const reach=king?.91:keeper?.31:.56
    this.bend(upper,.39+reach*recoil+.24*knee+(keeper?.45*fall:0),0,s*(.29+.91*recoil+(king?.87:.61)*fall))
    this.bend(elbow,.23+.52*recoil+.35*knee*(1-fall),0,0)
+  }
   }
   if(e.type==='eater'){
    for(const {wing,s} of e.wings){
@@ -1107,6 +1113,14 @@ const defeat={
   if(e.type==='keeper')abyss.drawLinks()
   if(e.type==='kaalasur')return kaal.closeup(e,2.42-fall,1.2+a)
   if(e.type==='raktabeej')return chapterTen.deathCamera(e,fall,a)
+  if(e.type==='mahanaga'){
+   // Keep the long fallen cobra and its complete tail in the frame.
+   const box=e.serpentTube.geo.boundingBox
+   const target=box.getCenter(new V()).add(new V(0,.35,1.2)).applyAxisAngle(up,this.yaw).add(p)
+   const angle=this.yaw+1.12+.32*a,dist=Math.max(19,25/cam.aspect)+fall*2.6
+   cam.position.set(target.x+sin(angle)*dist,10+fall*4.6,target.z+cos(angle)*dist)
+   cam.lookAt(target);return
+  }
   const angle=this.yaw+PI+(king?.49+.85*a:-.64+.39*a)
   const d=e.type==='eater'?Math.max(11,11.4/cam.aspect):Math.max((mace?9.7:7.6)+a, (mace?9.4:6.8)/cam.aspect)
   const target=new V(mace?-1:0,(mace?2.6:2.04)-fall*(mace?1.68:1.16),king?1.87*fall:mace?-1.72*fall:-.44)

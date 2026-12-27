@@ -698,8 +698,8 @@ function mahanagaSkullGeo(){
    const z=-.35+v*2.35
    const a=u*TAU,sa=sin(a),ca=cos(a)
    // Width tapers from broad jaw muscles (v=0.28) to rounded cobra snout tip (v=0.95)
-   const wProfile=(.92*sin(clamp(v,.02,.98)*PI)**.52)+.18*bell(v,.25,.2)
-   const hProfile=(.64*sin(clamp(v,.02,.98)*PI)**.56)+.14*bell(v,.32,.22)
+   const wProfile=.035+.92*sin(v*PI)**.52+.18*bell(v,.25,.2)
+   const hProfile=.025+.64*sin(v*PI)**.56+.14*bell(v,.32,.22)
    let x=sa*wProfile,y=ca*hProfile+.24
    // Flatten underside of upper jaw cleanly for mouth opening
    if(ca<0)y=y*.42+.02
@@ -748,6 +748,209 @@ function mahanagaSegGeo(rad,idx){
 // ============================================================================
 // CHAPTER 11 ENEMY BUILDERS (Sculpted Naga Warrior, Venom Fiend, & Boss महानाग)
 // ============================================================================
+// Reusable original reptile skin: overlapping, bevelled scales, mottled
+// olive/bronze pigmentation, and broad flexible ventral scutes. Seam-safe UVs.
+const nagaSkinMaterials=new Map()
+function nagaSkinMat(key,ventral=false){
+ if(nagaSkinMaterials.has(key))return nagaSkinMaterials.get(key)
+ const patternKey=ventral?'body':'skin'
+ let map=nagaSkinMaterials.get(patternKey+'Map')
+ if(!map){
+  map=texture(1024,1024,(c,w,h)=>{
+   const rand=seeded(601+Number(ventral)),cols=32,rows=32,dx=w/cols,dy=h/rows
+   const col=(r,g,b)=>'rgb('+[r,g,b].map(v=>clamp(Math.round(v),0,255)).join(',')+')'
+   c.fillStyle='#151d15';c.fillRect(0,0,w,h)
+   for(let y=-1;y<=rows;y++)for(let x=-1;x<=cols;x++){
+    const cx=(x+(y%2?.5:0))*dx,cy=(y+.5)*dy
+    const u=((cx/w)%1+1)%1,base=(.5+.5*cos(y*TAU/8+u*TAU*2))**2
+    const olive=rand()*14,band=ventral?base*13:base*7
+    const grad=c.createLinearGradient(cx-dx*.2,cy-dy*.53,cx+dx*.22,cy+dy*.52)
+    grad.addColorStop(0,col(61+olive-band,75+olive-band*.75,40+olive*.5-band*.5))
+    grad.addColorStop(.35,col(83+olive-band,94+olive-band*.7,57+olive*.6-band*.4))
+    grad.addColorStop(.72,col(61+olive-band,75+olive-band*.7,42+olive*.5-band*.5))
+    grad.addColorStop(1,col(40+olive*.5,48+olive*.5,29+olive*.35))
+    c.fillStyle=grad;c.strokeStyle='rgba(19,29,17,.64)';c.lineWidth=1.35
+    c.beginPath();c.moveTo(cx,cy-dy*.57)
+    c.bezierCurveTo(cx+dx*.53,cy-dy*.53,cx+dx*.54,cy+dy*.04,cx,cy+dy*.58)
+    c.bezierCurveTo(cx-dx*.54,cy+dy*.05,cx-dx*.53,cy-dy*.53,cx,cy-dy*.57)
+    c.closePath();c.fill();c.stroke()
+    c.strokeStyle='rgba(177,190,136,.20)';c.lineWidth=1
+    c.beginPath();c.moveTo(cx,cy-dy*.35);c.quadraticCurveTo(cx-dx*.11,cy,cx,cy+dy*.25);c.stroke()
+    for(let k=0;k<6;k++){
+     c.fillStyle=rand()<.6?'rgba(232,225,169,.12)':'rgba(12,18,8,.17)'
+     c.fillRect(cx+(rand()-.5)*dx*.5,cy+(rand()-.5)*dy*.6,1+rand()*1.4,1+rand()*1.4)
+    }
+   }
+   if(ventral){
+    // Distinct overlapping transverse plates on the broad underside.
+    for(let y=-1;y<=rows;y++){
+     const yy=y*dy,edge=w*.152
+     const g=c.createLinearGradient(0,yy,0,yy+dy)
+     const q=rand()*13
+     g.addColorStop(0,col(93+q,80+q,46+q))
+     g.addColorStop(.15,col(178+q,163+q,100+q))
+     g.addColorStop(.60,col(154+q,139+q,79+q))
+     g.addColorStop(1,col(75+q,70+q,42+q))
+     c.fillStyle=g;c.strokeStyle='rgba(47,51,27,.8)';c.lineWidth=1.6
+     c.beginPath();c.moveTo(w*.5-edge,yy+3);c.quadraticCurveTo(w*.5,yy-2,w*.5+edge,yy+3)
+     c.lineTo(w*.5+edge,yy+dy-2);c.quadraticCurveTo(w*.5,yy+dy+3,w*.5-edge,yy+dy-2)
+     c.closePath();c.fill();c.stroke()
+    }
+   }
+  })
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=Math.min(4,r.capabilities.getMaxAnisotropy())
+  nagaSkinMaterials.set(patternKey+'Map',map)
+ }
+ const color=key==='danavTail'?0xd1bc91:key==='naginSkin'?0xc0dfb5:key==='guardSkin'?0xa8c8a5:key==='venomSkin'?0xafd6c4:0xffffff
+ const mat=new T.MeshStandardMaterial({color,map,bumpMap:map,bumpScale:ventral?.028:.012,roughness:.64,metalness:.025,side:T.DoubleSide})
+ nagaSkinMaterials.set(key,mat)
+ return mat
+}
+// One deforming, closed, watertight tube from neck/waist to pointed tail.
+// Longitudinal rings share their indices, rather than separate floating joints.
+function makeNagaTube(parent,large,mat,baseRadius,pointCount){
+ const rings=large?112:44,sides=large?28:20,positions=new Float32Array((rings+1)*(sides+1)*3),uv=[],idx=[]
+ for(let j=0;j<=rings;j++)for(let i=0;i<=sides;i++){
+  uv.push(i/sides,j/rings*(large?2.7:1.12))
+  if(i&&j){
+   const d=j*(sides+1)+i,a=d-sides-2,b=a+1,c=d-1
+   idx.push(a,b,c,b,d,c)
+  }
+ }
+ // End rings meet their tiny capped tips.
+ const tail=rings*(sides+1)
+ for(let i=1;i<sides-1;i++){idx.push(0,i+1,i);idx.push(tail,tail+i,tail+i+1)}
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage))
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx)
+ const mesh=piece(parent,mat,geo)
+ mesh.name=large?'MahaNaag continuous scaled body':'Naga continuous scaled tail'
+ mesh.frustumCulled=false
+ const points=Array.from({length:pointCount},()=>new V())
+ const curve=new T.CatmullRomCurve3(points,false,'centripetal')
+ // A single instanced soft contact shadow follows the full coil, so
+ // the raised front and grounded trunk do not read as a floating model.
+ const shadows=new T.InstancedMesh(disk,shade,large?10:4)
+ shadows.name='Naga body contact shadows';shadows.frustumCulled=false
+ shadows.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(shadows)
+ const tube={mesh,geo,points,curve,rings,sides,large,baseRadius,shadows,dummy:new T.Object3D()}
+ parent.parent.addEventListener('removed',()=>geo.dispose())
+ return tube
+}
+function nagaTubeRadius(tube,u){
+ // A narrow neck/waist, thick muscular trunk, then gradual pointed taper.
+ const front=tube.large?.38:.56,shoulder=ease(u/(tube.large?.32:.25))
+ const taper=Math.pow(1-u,.64),broad=(front+(1-front)*shoulder)*taper
+ return Math.max(tube.large?.045:.018,tube.baseRadius*broad)
+}
+function updateNagaTube(tube,ground=.035){
+ const {curve,rings,sides,geo}=tube,attr=geo.attributes.position
+ const c=new V(),tangent=new V(),right=new V(),vertical=new V()
+ for(let j=0;j<=rings;j++){
+  const u=j/rings,rad=nagaTubeRadius(tube,u)
+  curve.getPoint(u,c);curve.getTangent(u,tangent)
+  right.set(-tangent.z,0,tangent.x)
+  if(right.lengthSq()<1e-6)right.set(1,0,0);else right.normalize()
+  vertical.crossVectors(right,tangent).normalize()
+  if(vertical.y<0)vertical.negate()
+  // Keep every ventral vertex above the floor while respecting the local
+  // cross-section and the tangent of the slithering spine.
+  c.y=Math.max(c.y,ground+rad*.83*Math.abs(vertical.y))
+  for(let i=0;i<=sides;i++){
+   const a=i/sides*TAU,sa=sin(a),ca=cos(a)
+   const x=rad*1.07*sa,y=rad*ca*(ca>=0?.96:.82)
+   const k=j*(sides+1)+i
+   attr.setXYZ(k,c.x+right.x*x+vertical.x*y,Math.max(ground,c.y+vertical.y*y),c.z+right.z*x+vertical.z*y)
+  }
+ }
+ attr.needsUpdate=true;geo.computeVertexNormals()
+ geo.computeBoundingBox();geo.computeBoundingSphere()
+ const {shadows,dummy}=tube
+ for(let i=0;i<shadows.count;i++){
+  const u=(i+.5)/shadows.count,rad=nagaTubeRadius(tube,u)
+  curve.getPoint(u,c);dummy.position.set(c.x,.026,c.z)
+  dummy.rotation.set(-PI/2,0,0);dummy.scale.set(rad*2.9,rad*2.5,1)
+  dummy.updateMatrix();shadows.setMatrixAt(i,dummy.matrix)
+ }
+ shadows.instanceMatrix.needsUpdate=true
+}
+function smallNagaPose(e,fall=0){
+ const tube=e.serpentTube,pts=tube.points,n=e.pattharNagin
+ const y=e.chest.position.y,waist=new V(0,-.045,0).applyQuaternion(e.chest.quaternion).add(e.chest.position)
+ pts[0].copy(waist)
+ for(let i=1;i<pts.length;i++){
+  const u=i/(pts.length-1),rad=nagaTubeRadius(tube,u)
+  const sway=sin(e.slitherT-i*.64)*(n?.14+u*.49:.12+u*.43)
+  const upY=Math.max(rad*.84+.03,(1-ease(u/.36))*(y-.12))
+  pts[i].set(sway,upY+(fall?(rad*.85+.03-upY)*fall:0),-.09-i*(n?.48:.44))
+ }
+ updateNagaTube(tube,.035)
+}
+function mahaLiveCoil(e,lift){
+ const tube=e.serpentTube,pts=tube.points
+ // Attach the first ring to the actual moving head, hiding the join under
+ // its neck/hood; no gaps even when the boss lunges or drops its head.
+ pts[0].set(0,-.43,-.46).applyQuaternion(e.head.quaternion).add(e.head.position)
+ for(let i=1;i<pts.length;i++){
+  const u=i/(pts.length-1),radius=nagaTubeRadius(tube,u)
+  const w=ease(u/.25)
+  const x=pts[0].x*(1-w)+sin(e.slitherT-i*.52)*(.82+u*2.6)*w
+  const floor=radius*.84+.045
+  const y=floor+(Math.max(floor,pts[0].y)-floor)*(1-ease(u/.40))
+  // Match the head lunge in the upper neck; curl the rear on the floor.
+  const z=1.24-i*.94+(e.head.position.z-1.9)*(1-ease(u/.38))
+  pts[i].set(x,y,z)
+ }
+ updateNagaTube(tube,.04)
+}
+function mahaDeathPose(e,age){
+ const s=e.nagaDeath??={head:e.head.position.clone(),rotation:e.head.quaternion.clone(),points:e.serpentTube.points.map(p=>p.clone()),hood:e.hood.scale.clone()}
+ const collapse=ease((age-.25)/1.45),settle=ease((age-1.5)/.8)
+ e.body.position.y=0;e.body.rotation.x=e.body.rotation.z=0
+ e.head.position.copy(s.head).lerp(new V(s.head.x+.52,.92,s.head.z+1.2),collapse)
+ e.head.quaternion.slerpQuaternions(s.rotation,new T.Quaternion().setFromEuler(new T.Euler(.23,0,.72,'YXZ')),collapse)
+ e.hood.scale.copy(s.hood).multiply(new V(1-.52*collapse,1-.32*collapse,1))
+ e.jaw.rotation.x=.12+.12*sin(collapse*PI);e.tongue.visible=false
+ e.gemHalo.scale.setScalar(Math.max(.05,3.6*(1-collapse)))
+ // Settle the actual solid skull, folded hood, and jaws, not a generic humanoid hip.
+ e.head.updateWorldMatrix(true,true)
+ const bounds=new T.Box3(),b=new T.Box3()
+ e.head.traverse(o=>{if(o.isMesh&&o.visible){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();bounds.union(b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld))}})
+ if(!bounds.isEmpty()&&bounds.min.y<.055)e.head.position.y+=.055-bounds.min.y
+ const tube=e.serpentTube,pts=tube.points
+ pts[0].set(0,-.43,-.46).applyQuaternion(e.head.quaternion).add(e.head.position)
+ for(let i=1;i<pts.length;i++){
+  const u=i/(pts.length-1),r=nagaTubeRadius(tube,u),orig=s.points[i]
+  pts[i].copy(orig)
+  pts[i].y=T.MathUtils.lerp(orig.y,r*.83+.055,collapse)
+  pts[i].x+=.22*sin(u*TAU)*collapse*(1-settle*.35)
+  if(i<4)pts[i].y+=(e.head.position.y-pts[i].y)*(1-i/4)*collapse
+ }
+ updateNagaTube(tube,.04)
+}
+function smallNagaDeath(e,fall){
+ // Keep the serpentine tail grounded; only the humanoid torso collapses.
+ const base=e.nagaDeath??={chest:e.chest.position.clone(),rotation:e.chest.quaternion.clone()}
+ e.body.position.y=0;e.body.rotation.x=e.body.rotation.z=0
+ e.chest.position.copy(base.chest);e.chest.position.y=T.MathUtils.lerp(base.chest.y,.43,fall)
+ e.chest.quaternion.slerpQuaternions(base.rotation,new T.Quaternion().setFromEuler(new T.Euler(1.10,0,.28,'YXZ')),fall)
+ if(e.gazeBeam)e.gazeBeam.visible=false
+ for(const arm of e.arms){arm.upper.rotation.x=.42;arm.upper.rotation.z=arm.s*(.30+.42*fall);arm.elbow.rotation.x=.34}
+ const box=new T.Box3(),temp=new T.Box3()
+ e.chest.updateWorldMatrix(true,true);e.chest.traverse(o=>{if(o.isMesh&&o.visible){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();box.union(temp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld))}})
+ if(!box.isEmpty()&&box.min.y<.05)e.chest.position.y+=(.05-box.min.y)/e.body.scale.y
+ smallNagaPose(e,fall)
+}
+// Volumetric rounded hood (front and back joined); no flat paper silhouette.
+function nagaSolidHoodGeo(){
+ return form('nagaSolidHoodV3',()=>grid(36,26,(u,v)=>{
+  const a=u*TAU,w=Math.max(.035,2.50*Math.pow(sin(v*PI),.58)*(1+.14*Math.exp(-(((v-.57)/.25)**2))))
+  const x=sin(a)*w,y=-1.65+v*3.55
+  const z=-.60+.25*Math.abs(sin(a))*sin(v*PI)+.18*cos(a)*sin(v*PI)+.35*ease((v-.7)/.3)
+  return [x,y,z,.5+sin(a)*.49,v*.85]
+ }))
+}
+
 function makeNagaFoe(type){
  if(type==='mahanaga')return makeMahanagaBoss()
  if(type==='nagaDanav')return makeNagaDanav()
@@ -758,7 +961,7 @@ function makeNagaFoe(type){
   shadow(root,1.25)
 
   // Cached PBR materials (lightweight MeshStandardMaterial via surface() for cool mobile thermals)
-  const skinMat=surface(isVenom?0x1f5e46:0x1b4636,'decay')
+  const skinMat=nagaSkinMat(isVenom?'venomSkin':'guardSkin')
   const bellyMat=surface(isVenom?0x2e7d5c:0x2b5d47,'wool')
   const goldMat=surface(isVenom?0xc8a44a:0xd9ad46,'steel')
   const plateMat=surface(isVenom?0x162926:0x182522,'steel')
@@ -972,20 +1175,7 @@ function makeNagaDanav(){
  const fangMat=surface(0xf6edd6,'steel')
 
  // --- LOWER HALF: 6-Segment Articulated Slithering Nagin Serpent Tail (No human legs!) ---
- const tailSegs=[]
- const segCount=6
- for(let i=0;i<segCount;i++){
-  const u=i/(segCount-1)
-  const g=group(body)
-  const rad=.34*(1-u*.72)+.07
-  piece(g,i%2?nagaScale:surface(0x144530,'decay'),mahanagaSegGeo(rad,100+i))
-  // Ribbed emerald-gold belly plate & dorsal ridge spine on each serpent coil
-  organic(g,nagaBelly,0,-rad*.62,0,rad*.68,rad*.22,.42)
-  const sp=put(g,new T.Mesh(cone,goldMat),0,rad*.92,0)
-  sp.scale.set(rad*.25,rad*.48,rad*.32);sp.rotation.x=-.32
-  packDetails(g)
-  tailSegs.push(g)
- }
+ const serpentTube=makeNagaTube(body,false,nagaSkinMat('danavTail',true),0.41,7)
 
  // --- WAIST TRANSITION BELT (Ornate golden-emerald Nagin-Demon fusion waist) ---
  const chest=group(body,0,1.08,0)
@@ -1080,13 +1270,14 @@ function makeNagaDanav(){
  }
 
  const hpMax=165
- return {
-  type:'nagaDanav',root,body,chest,head,neck,tailSegs,left,right,lElbow,rElbow,spearTip,
+ const e={
+  type:'nagaDanav',root,body,chest,head,neck,serpentTube,left,right,lElbow,rElbow,spearTip,
   arms,legs:[],
   p:root.position,v:new V,hp:hpMax,max:hpMax,seed:random()*10,
   speed:4.8,range:3.3,cool:1.4+random()*.5,wind:0,hit:0,stun:0,flinch:0,air:0,recovery:0,jolt:0,force:0,side:1,
   dead:false,boss:false,nagaDanav:true,slitherT:random()*TAU,atkT:0,atkHit:false
  }
+ smallNagaPose(e);return e
 }
 
 // ============================================================================
@@ -1098,26 +1289,14 @@ function makePattharNagin(){
  body.scale.setScalar(1.26)
  shadow(root,2.2)
 
- const skinMat=surface(0x1f6b4b,'decay')
- const darkScale=surface(0x123d2b,'decay')
+ const skinMat=nagaSkinMat('naginSkin')
+ const darkScale=nagaSkinMat('guardSkin')
  const goldMat=surface(0xe5ba52,'steel')
  const bellyMat=surface(0x3cb57a,'wool')
  const fangMat=surface(0xf6edd6,'steel')
 
  // --- 7-SEGMENT REGAL COILING NAGIN TAIL ---
- const tailSegs=[]
- const segCount=7
- for(let i=0;i<segCount;i++){
-  const u=i/(segCount-1)
-  const g=group(body)
-  const rad=.38*(1-u*.72)+.08
-  piece(g,i%2?skinMat:darkScale,mahanagaSegGeo(rad,200+i))
-  organic(g,bellyMat,0,-rad*.62,0,rad*.70,rad*.22,.44)
-  const sp=put(g,new T.Mesh(cone,goldMat),0,rad*.92,0)
-  sp.scale.set(rad*.24,rad*.45,rad*.3);sp.rotation.x=-.3
-  packDetails(g)
-  tailSegs.push(g)
- }
+ const serpentTube=makeNagaTube(body,false,nagaSkinMat('naginTail',true),0.46,8)
 
  // --- REGAL SCULPTED NAGIN QUEEN UPPER TORSO ---
  const chest=group(body,0,1.12,0)
@@ -1199,73 +1378,38 @@ function makePattharNagin(){
  body.add(gazeBeam)
 
  const hpMax=360
- return {
-  type:'pattharNagin',root,body,chest,head,neck,tailSegs,left,right,lElbow,rElbow,
+ const e={
+  type:'pattharNagin',root,body,chest,head,neck,serpentTube,left,right,lElbow,rElbow,
   gazeBeam,eyeHalos,crownHalo,orbHalo,
   arms,legs:[],
   p:root.position,v:new V,hp:hpMax,max:hpMax,seed:random()*10,
   speed:3.3,range:10.5,cool:2.4,wind:0,hit:0,stun:0,flinch:0,air:0,recovery:0,jolt:0,force:0,side:1,
   dead:false,boss:true,pattharNagin:true,slitherT:random()*TAU,atkKind:'',atkT:0,atkHit:false
  }
+ smallNagaPose(e);return e
 }
 
 function makeMahanagaBoss(){
  const root=group(scene),body=group(root)
  shadow(root,4.2)
 
- const scaleDark=surface(0x174432,'decay')
- const scaleMid=surface(0x225c44,'decay')
+ const scaleDark=nagaSkinMat('cobraJaw')
+ const scaleMid=nagaSkinMat('cobraHead')
  const goldMat=surface(0xd8aa42,'steel')
  const bellyMat=surface(0x288c5e,'wool')
  const mouthMat=surface(0x4a121b,'decay')
  const fangMat=surface(0xfff6e0,'steel')
  const tongueMat=surface('#ff2b4a','wool')
 
- // --- 1. 18 SMOOTH SCULPTED ARTICULATED BODY SEGMENTS (muscular coils + dorsal spines + belly plates) ---
- const segs=[]
- const segCount=18
- for(let i=0;i<segCount;i++){
-  const u=i/(segCount-1)
-  const g=group(body)
-  const rad=1.28*(1-u*.74)+.22
-  const mat=i%2?scaleMid:scaleDark
-  piece(g,mat,mahanagaSegGeo(rad,i))
-  // Ornate golden dorsal spine crest & ribbed emerald belly plate on every segment
-  const spine=put(g,new T.Mesh(cone,goldMat),0,rad*.98,0)
-  spine.scale.set(rad*.22,rad*.44,rad*.32);spine.rotation.x=-.28
-  organic(g,bellyMat,0,-rad*.68,0,rad*.68,rad*.20,.64)
-  // Decorative golden scale chevrons along upper flanks on front half of serpent
-  if(i<11){
-   for(const s of [-1,1]){
-    organic(g,goldMat,s*rad*.96,rad*.14,0,.14,rad*.38,.28).rotation.z=-s*.35
-   }
-  }
-  packDetails(g)
-  segs.push(g)
- }
+ // One authentic continuous muscular neck, body, and tapering tail.
+ const serpentTube=makeNagaTube(body,true,nagaSkinMat('cobraBody',true),1.72,20)
 
  // --- 2. TOWERING MUSCULAR NECK + SCULPTED FLARED ROYAL KING-COBRA HOOD + FIERCE HEAD ---
  const head=group(body,0,4.8,1.8)
 
- // Sculpted organic curved King Cobra Hood flaring wide behind head
- piece(head,scaleMid,mahanagaHoodGeo(),0,-.15,-.22)
- // Inner hood muscular golden-emerald lining + twin glowing spectacle markings (चश्मा)
- for(const s of [-1,1]){
-  // Outer sweeping golden hood-rim ribs
-  for(let k=0;k<4;k++){
-   const rib=organic(head,goldMat,s*(1.45+k*.22),-.95+k*.68,-.22+k*.08,.12,.36,.12)
-   rib.rotation.z=-s*(.28-k*.08)
-  }
-  // Regal engraved golden-emerald mythological hood spectacle markings (चश्मा)
-  organic(head,goldMat,s*1.26,.18,-.08,.36,.44,.10)
-  organic(head,bellyMat,s*1.26,.18,-.01,.26,.34,.08)
-  organic(head,scaleDark,s*1.26,.18,.04,.14,.19,.07)
- }
- // Central golden throat shield plates running up inner hood
- for(let k=0;k<5;k++){
-  organic(head,bellyMat,0,-1.35+k*.46,-.12+k*.06,.68-k*.05,.22,.16)
-  organic(head,goldMat,0,-1.25+k*.46,-.02+k*.06,.56-k*.04,.07,.12)
- }
+ // Thick fleshy cobra hood, with natural bronze throat plates. Keep
+ // the Nagamani identity but replace the oversized gold ribs with scales.
+ const hood=piece(head,nagaSkinMat('cobraHood',true),nagaSolidHoodGeo(),0,-.22,-.22)
 
  // Sculpted Colossal King Cobra Skull & Snout (+Z forward)
  piece(head,scaleMid,mahanagaSkullGeo(),0,.08,.05)
@@ -1275,12 +1419,13 @@ function makeMahanagaBoss(){
  for(const s of [-1,1]){
   // Deep dark orbital rim + glowing molten gold-amber slit-pupil eye
   organic(head,scaleDark,s*.68,.46,1.12,.22,.18,.22)
-  box(head,'#ffb028',s*.70,.46,1.22,.19,.14,.18,globe)
-  organic(head,surface(0x180502,'steel'),s*.72,.46,1.36,.045,.125,.05) // vertical serpent slit pupil
-  if(!handheld)halo(head,0xff881a,s*.72,.46,1.38,1.35)
+  organic(head,new T.MeshStandardMaterial({color:0xdca13c,roughness:.32,metalness:.02}),s*.74,.45,1.22,.16,.115,.14)
+  organic(head,surface(0x110b07,'wool'),s*.77,.45,1.342,.027,.095,.038)
+  organic(head,surface(0xfff2cb,'wool'),s*.79,.493,1.37,.022,.023,.013) // vertical serpent slit pupil
+  /* Natural amber eyes, without artificial glow. */
   // Swept golden temple horns flanking the crown
   const horn=put(head,new T.Mesh(cone,goldMat),s*.66,.92,.45)
-  horn.scale.set(.16,.78,.16);horn.rotation.z=-s*.52;horn.rotation.x=-.48
+  horn.scale.set(.095,.30,.095);horn.rotation.z=-s*.52;horn.rotation.x=-.48
   // Curved ivory venom fang
   piece(head,fangMat,fangGeo,s*.44,.04,1.62)
   // Smaller secondary fangs
@@ -1298,7 +1443,7 @@ function makeMahanagaBoss(){
 
  // --- 3. ARTICULATED SCULPTED LOWER JAW + TEETH + FLICKERING FORKED TONGUE ---
  const jaw=group(head,0,-.06,.42)
- sculpt(jaw,scaleDark,[[0,.62,.42,.25],[-.18,.56,.46,.72],[-.22,.38,.36,1.28],[-.12,.18,.18,1.58]],.02)
+ piece(jaw,scaleDark,form('mahaLowerJawV3',()=>grid(28,18,(u,v)=>{const a=u*TAU,m=Math.pow(sin(v*PI),.5);return [sin(a)*(.018+.64*m*(1-.4*v)),-.16+cos(a)*(.022+.19*m),-.04+1.65*v,u,v]})))
  organic(jaw,mouthMat,0,-.06,.78,.46,.14,.74)
  for(const s of [-1,1]){
   const lt=put(jaw,new T.Mesh(cone,fangMat),s*.34,.02,1.18)
@@ -1317,14 +1462,15 @@ function makeMahanagaBoss(){
  packDetails(head)
 
  const hpMax=1150
- return {
-  type:'mahanaga',root,body,chest:body,head,neck:head,jaw,tongue,gem,gemHalo,segs,
+ const e={
+  type:'mahanaga',root,body,chest:body,head,neck:head,jaw,tongue,gem,gemHalo,hood,serpentTube,
   arms:[],legs:[],seed:3.14,
   p:root.position,v:new V,hp:hpMax,max:hpMax,
   speed:4.4,range:4.8,cool:1.8,wind:0,hit:0,stun:0,flinch:0,air:0,recovery:0,jolt:0,force:0,side:1,
   dead:false,boss:true,phase:1,stagger:0,staggerHits:0,atkKind:'',atkT:0,atkHit:false,
   summonedP2:false,slitherT:0
  }
+ mahaLiveCoil(e,4.8);return e
 }
 
 const chapterEleven={
@@ -1628,8 +1774,8 @@ const chapterEleven={
 
  ai(e,dt){
   if(e.type==='mahanaga')return this.bossAI(e,dt)
-  if(e.pattharNagin)return this.pattharNaginAI(e,dt)
-  if(e.nagaDanav)return this.nagaDanavAI(e,dt)
+  if(e.pattharNagin){this.pattharNaginAI(e,dt);smallNagaPose(e);return}
+  if(e.nagaDanav){this.nagaDanavAI(e,dt);smallNagaPose(e);return}
   if(e.nagaCustom)return this.nagaMinionAI(e,dt)
   if(e.type==='saber'||e.type==='breaker')return guardAI(e,dt)
   if(e.type==='wing'||e.type==='oracle')return skyAI(e,dt)
@@ -1646,14 +1792,7 @@ const chapterEleven={
    const dy=Math.atan2(sin(yaw-e.body.rotation.y),cos(yaw-e.body.rotation.y))
    e.body.rotation.y+=dy*Math.min(1,dt*(e.atkT>0?2.4:6.5))
   }
-  // Smooth sinuous S-wave slithering across all 6 Nagin tail segments
-  e.tailSegs.forEach((seg,i)=>{
-   const u=i/(e.tailSegs.length-1)
-   const sway=sin(e.slitherT-i*.65)*(.14+u*.46)
-   const yH=u<.35?(1-u/.35)*.78+.22:.24*(1-u*.45)
-   seg.position.set(sway,yH,.05-i*.44)
-   seg.rotation.y=cos(e.slitherT-i*.65)*.45
-  })
+
 
   // Active 3-Phase Spear Thrust Animation (Windup -> Explosive Lunge Thrust -> Recovery)
   if(e.atkT>0){
@@ -1733,14 +1872,7 @@ const chapterEleven={
    const dy=Math.atan2(sin(yaw-e.body.rotation.y),cos(yaw-e.body.rotation.y))
    e.body.rotation.y+=dy*Math.min(1,dt*(e.atkKind==='petrify'?1.8:4.5))
   }
-  // Graceful 7-segment Nagin tail coil animation
-  e.tailSegs.forEach((seg,i)=>{
-   const u=i/(e.tailSegs.length-1)
-   const sway=sin(e.slitherT-i*.58)*(.16+u*.52)
-   const yH=u<.35?(1-u/.35)*.82+.24:.25*(1-u*.45)
-   seg.position.set(sway,yH,.05-i*.48)
-   seg.rotation.y=cos(e.slitherT-i*.58)*.42
-  })
+
 
   if(e.atkKind==='petrify'){
    e.atkT+=dt
@@ -1895,7 +2027,7 @@ const chapterEleven={
    addFoe('venomFiend',e.p.x+7,e.p.z+6,1)
   }
 
-  // Articulated 18-segment sine-wave slither + rearing cobra coil animation
+  // Continuous muscular coil follows the original head motion and AI.
   const stunned=e.stagger>0
   if(stunned)e.stagger-=dt
   const lift=stunned?1.6:(e.phase===2?5.4:4.6)+sin(e.slitherT*1.4)*.45
@@ -1904,14 +2036,7 @@ const chapterEleven={
   e.jaw.rotation.x=stunned?.1:(.16+.42*Math.max(0,sin(e.slitherT*1.8)))
   e.tongue.scale.z=.6+.55*Math.abs(sin(t*14))
   e.gemHalo.scale.setScalar(stunned?6.2:(3.6+sin(t*7)*.65))
-  e.segs.forEach((seg,i)=>{
-   const u=i/(e.segs.length-1)
-   const sway=sin(e.slitherT-i*.52)*(1.1+u*2.4)
-   const rise=u<.35?(1-u/.35)*lift*.85:.65*(1-u*.5)
-   seg.position.set(sway,rise,1.4-i*1.08)
-   seg.rotation.y=cos(e.slitherT-i*.52)*.38
-   seg.rotation.x=u<.35?-.32*(1-u/.35):0
-  })
+  mahaLiveCoil(e,lift)
 
   if(stunned)return
 

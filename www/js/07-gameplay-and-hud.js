@@ -596,6 +596,9 @@ function stepEffects(dt){
   const f=fallen[i],e=f.e
   f.age+=dt
   const fall=ease(f.age/.52),sink=ease((f.age-.73)/.5)
+  if(e.serpentTube&&e.type!=='mahanaga'){
+   smallNagaDeath(e,fall)
+  }else{
   e.body.rotation.x=1.51*fall
   e.body.rotation.z=sin(e.seed+1)*.38*fall
   e.body.position.y=f.height*(1-fall)+.21*fall-sink*.98
@@ -608,6 +611,7 @@ function stepEffects(dt){
    arm.upper.rotation.x=.27+.38*sin(fall*PI)
    arm.upper.rotation.z=arm.s*(.39+.54*fall)
    arm.elbow.rotation.x=.37
+  }
   }
   if(f.age>1.25){scene.remove(e.root);fallen.splice(i,1)}
  }
