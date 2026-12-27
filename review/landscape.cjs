@@ -1,0 +1,66 @@
+// Off-line test of the Capacitor web assets. Nothing here ships in www.
+const {chromium}=require('playwright-core'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const dir='captures';fs.mkdirSync(dir,{recursive:true})
+;(async()=>{
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+try{
+const p=await b.newPage({viewport:{width:960,height:540},isMobile:true,hasTouch:true,deviceScaleFactor:1,offline:true})
+const errors=[]
+p.on('pageerror',e=>{errors.push(e.message);console.log('page error',e.stack.slice(0,420))})
+p.on('console',m=>{if(m.type()==='error')console.log('browser error',m.text().slice(0,300))})
+await p.route('**/*',req=>{
+ const u=new URL(req.request().url())
+ if(u.hostname!=='localhost'){errors.push(u.hostname);return req.abort()}
+ const file=path.join('www',u.pathname)
+ if(!fs.existsSync(file))return req.fulfill({status:404,body:''})
+ return req.fulfill({path:file})
+})
+await p.addInitScript(()=>{window.requestAnimationFrame=()=>0;window.ms=0;performance.now=()=>ms})
+await p.goto('http://localhost/index.html',{timeout:120000})
+const ev=s=>p.evaluate(s)
+const ok=async s=>{if(!await ev(s))throw Error(s)}
+await ev(`muted=true;lobby.render(.016);window.lobbyDraw=r.info.render.calls;
+window.sim=(n)=>{for(let i=0;i<n;i++){ms+=10;t+=.01;control(.01);stepEffects(.01)}}
+window.resetHero=()=>{begin(0);arrival=0;immune=100;hero.p.set(0,0,7);hero.body.rotation.y=0;focus.copy(hero.p);t=2;ms=2000;jx=jz=0;moveVel.set(0,0,0);pose()}
+resetHero()
+window.viewRig=(yaw,centerY,d,offset=0,normal=false)=>{
+ const v=hero.p.clone();v.x+=offset;v.y+=centerY
+ if(normal)camera(.016);else{
+ cam.clearViewOffset();cam.position.copy(v).add(new V(d*Math.sin(yaw),.055*d,-d*Math.cos(yaw)));cam.lookAt(v)
+ }
+ breeze(.016,t);detailLight(t);r.render(scene,cam)
+ return [r.domElement.toDataURL("image/jpeg",.95).split(',')[1],r.info.render.calls,r.info.render.triangles]
+}
+`)
+await ok('handheld&&lobbyDraw>0&&state==="play"&&place===0&&hero.root.visible&&hero.root.parent===scene')
+const poses={front:[0,1.33,3.45],side:[1.57,1.33,3.45],rear:[Math.PI,1.33,3.45],quarter:[.74,1.33,3.45],arms:[.52,1.52,1.53,.22],hand:[1.68,1.025,.73,.413],rack:[2.58,1.932,2.1]}
+async function snap(name,params,preview=true){
+ const [data,calls,tri]=await ev('viewRig('+params.join(',')+')')
+ fs.writeFileSync(dir+'/'+name+'.jpg',Buffer.from(data,'base64'))
+ console.log('RIG '+name,calls,tri)
+ if(preview){
+ const thumb=await p.evaluate(async data=>{
+ const img=new Image();img.src='data:image/jpeg;base64,'+data;await img.decode()
+ const c=document.createElement('canvas');c.width=360;c.height=280
+ c.getContext('2d').drawImage(img,135,0,690,540,0,0,360,280)
+ return c.toDataURL('image/jpeg',.84).split(',')[1]
+ },data)
+ for(let i=0;i<thumb.length;i+=3600)console.log('IMAGE_'+name+' '+thumb.slice(i,i+3600))
+ }
+}
+for(const [k,args] of Object.entries(poses))await snap(k,args)
+await ev('jz=-1;sim(62)')
+await snap('run',[1.3,1.3,3.67])
+for(let i=0;i<5;i++){await ev('sim(6)');await snap('stride'+i,[1.3,1.3,3.67],false)}
+await snap('play',[0,0,0,0,true],false)
+await ev('resetHero();press("KeyJ");release("KeyJ");sim(14)')
+await ok('hero.blade.parent===hero.right.hand')
+await snap('sword',[.63,1.65,2.25])
+await ev('resetHero();press("KeyK");sim(125)')
+await ok('archery.drawing&&hero.bow.parent===hero.left.hand')
+await snap('draw',[1.17,1.77,2.24])
+await ok('!graphicsLost&&r.getContext().getError()===0')
+assert.deepEqual(errors,[])
+console.log('PASS lobby, landscape game, moving hero and weapon poses')
+}finally{await b.close()}
+})().catch(e=>{console.error(e.stack.slice(0,750));process.exitCode=1})
