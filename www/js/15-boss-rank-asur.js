@@ -15,73 +15,66 @@ const bossRankAsur=(()=>{
 
  // Procedural weathered basalt stone + deep recessed molten magma fissures (diffuse + bump + emissive)
  function makeStoneSkinMats(){
-  const rand=seeded(9201)
-  const diff=track(texture(512,512,(c,w,h)=>{
-   c.fillStyle='#2f2e36';c.fillRect(0,0,w,h)
-   // Layered mineral basalt grain & chiseled rock pores
-   for(let i=0;i<680;i++){
-    const x=rand()*w,y=rand()*h,rx=3+rand()*24,ry=2+rand()*18
-    const v=36+Math.floor(rand()*32)
-    c.fillStyle=`rgba(${v+2},${v+1},${v+7},.34)`
-    c.beginPath();c.ellipse(x,y,rx,ry,rand()*TAU,0,TAU);c.fill()
-   }
-   // Fine rocky pits & dust highlights
-   for(let i=0;i<900;i++){
-    const x=rand()*w,y=rand()*h,sz=1+rand()*2.6
-    c.fillStyle=rand()<.55?'rgba(14,13,18,.42)':'rgba(105,102,114,.18)'
-    c.fillRect(x,y,sz,sz)
-   }
-   // Deep dark stone fracture crevices
-   c.strokeStyle='rgba(12,10,15,.85)';c.lineWidth=2.6;c.lineCap='round'
-   for(let i=0;i<24;i++){
-    let x=rand()*w,y=rand()*h
-    c.beginPath();c.moveTo(x,y)
-    for(let k=0;k<6;k++){x+=(rand()-.5)*54;y+=(rand()-.5)*54;c.lineTo(x,y)}
-    c.stroke()
-   }
-  }))
-  const bump=track(texture(512,512,(c,w,h)=>{
-   const r2=seeded(9202)
-   c.fillStyle='#808080';c.fillRect(0,0,w,h)
-   for(let i=0;i<720;i++){
-    const v=88+Math.floor(r2()*88)
-    c.fillStyle=`rgb(${v},${v},${v})`
-    c.beginPath();c.ellipse(r2()*w,r2()*h,4+r2()*18,3+r2()*14,r2()*TAU,0,TAU);c.fill()
-   }
-   c.strokeStyle='#181818';c.lineWidth=3
-   for(let i=0;i<24;i++){
-    let x=r2()*w,y=r2()*h
-    c.beginPath();c.moveTo(x,y)
-    for(let k=0;k<6;k++){x+=(r2()-.5)*54;y+=(r2()-.5)*54;c.lineTo(x,y)}
-    c.stroke()
-   }
-  }))
-  // Fine, realistic recessed lava veins (subtle hairline molten glow, never neon-cartoon)
-  const emis=track(texture(512,512,(c,w,h)=>{
-   c.fillStyle='#000';c.fillRect(0,0,w,h)
-   const r3=seeded(9203)
-   for(let i=0;i<16;i++){
-    let x=r3()*w,y=r3()*h
-    const pts=[[x,y]]
-    for(let k=0;k<6;k++){x+=(r3()-.5)*52;y+=(r3()-.5)*46;pts.push([x,y])}
-    c.strokeStyle='rgba(210,62,10,.38)';c.lineWidth=3.2;c.lineCap='round'
-    c.beginPath();pts.forEach((p,idx)=>idx?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke()
-    c.strokeStyle='#ffb93c';c.lineWidth=1.05
-    c.beginPath();pts.forEach((p,idx)=>idx?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke()
-    // Fine branching micro-fissure
-    if(i%2===0){
-     const bp=pts[2]
-     c.strokeStyle='#ff8a24';c.lineWidth=.9
-     c.beginPath();c.moveTo(bp[0],bp[1]);c.lineTo(bp[0]+(r3()-.5)*36,bp[1]+(r3()-.5)*36);c.stroke()
+  // One fracture network shared by colour, relief and glowing seams.
+  const rand=seeded(9201),veins=[]
+  for(let i=0;i<13;i++){
+   let x=rand()*512,y=rand()*512,a=rand()*TAU
+   const line=[[x,y]]
+   for(let k=0;k<11;k++){
+    a+=(rand()-.5)*1.43
+    x+=cos(a)*(6+rand()*11);y+=sin(a)*(6+rand()*11)
+    line.push([x,y])
+    if(k===4||k===7){
+     const b=a+(k===4?1:-1)*1.15
+     veins.push({thin:true,line:[[x,y],[x+cos(b)*13,y+sin(b)*13],[x+cos(b+.56)*26,y+sin(b+.56)*26]]})
     }
    }
+   veins.push({line})
+  }
+  function fracture(c,col,size){
+   c.strokeStyle=col;c.lineCap=c.lineJoin='round'
+   for(const {line,thin} of veins){
+    for(const dx of [-512,0,512])for(const dy of [-512,0,512]){
+     c.beginPath()
+     line.forEach(([x,y],i)=>i?c.lineTo(x+dx,y+dy):c.moveTo(x+dx,y+dy))
+     c.lineWidth=size*(thin?.43:1);c.stroke()
+    }
+   }
+  }
+  const relief=track(texture(512,512,(c,w,h)=>{
+   c.fillStyle='#888';c.fillRect(0,0,w,h)
+   for(let i=0;i<2600;i++){
+    const x=rand()*w,y=rand()*h,r=.6+rand()**4*14
+    c.fillStyle=i%2?'#27272738':'#dedede36'
+    c.beginPath();c.ellipse(x,y,r,r*.58,rand()*PI,0,TAU);c.fill()
+   }
+   const im=c.getImageData(0,0,w,h),p=im.data
+   for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=p[i]+(rand()-.5)*38
+   c.putImageData(im,0,0)
+   fracture(c,'#37373785',6);fracture(c,'#101010',2.8)
   }))
-  diff.colorSpace=T.SRGBColorSpace;emis.colorSpace=T.SRGBColorSpace
-  diff.wrapS=diff.wrapT=bump.wrapS=bump.wrapT=emis.wrapS=emis.wrapT=T.RepeatWrapping
+  relief.colorSpace=T.NoColorSpace
+  const diff=track(texture(512,512,(c,w,h)=>{
+   c.drawImage(relief.image,0,0)
+   const im=c.getImageData(0,0,w,h),p=im.data
+   for(let i=0;i<p.length;i+=4){
+    const n=p[i]*.46
+    p[i]=n+3;p[i+1]=n;p[i+2]=n+6
+   }
+   c.putImageData(im,0,0)
+   fracture(c,'#561f155e',4)
+  }))
+  const emis=track(texture(512,512,(c,w,h)=>{
+   c.fillStyle='#000';c.fillRect(0,0,w,h)
+   fracture(c,'#bf260d48',8);fracture(c,'#ed4214ae',3.6);fracture(c,'#ffc678',1.65)
+  }))
+  for(const map of [relief,diff,emis])map.wrapS=map.wrapT=T.RepeatWrapping
+  const bump=relief
   const bodySkin=track(new T.MeshStandardMaterial({
-   map:diff,bumpMap:bump,bumpScale:.14,emissiveMap:emis,emissive:new T.Color(0xff741c),emissiveIntensity:1.15,
-   roughness:.84,metalness:.14
+   vertexColors:true,map:diff,bumpMap:bump,bumpScale:.055,emissiveMap:emis,emissive:0xff883e,
+   emissiveIntensity:1.32,roughness:.79,metalness:.055
   }))
+  diff.colorSpace=emis.colorSpace=T.SRGBColorSpace
   // Dedicated weathered charcoal-granite facial skin (readable sculptural planes + brow wrinkles)
   const fTex=track(texture(512,512,(c,w,h)=>{
    const r4=seeded(9244)
@@ -141,8 +134,8 @@ const bossRankAsur=(()=>{
   }))
   diff.colorSpace=T.SRGBColorSpace
   diff.wrapS=diff.wrapT=bump.wrapS=bump.wrapT=T.RepeatWrapping
-  const bronze=track(new T.MeshStandardMaterial({map:diff,bumpMap:bump,bumpScale:.085,roughness:.40,metalness:.78}))
-  const gold=track(new T.MeshStandardMaterial({color:0xc99c4a,bumpMap:bump,bumpScale:.05,roughness:.30,metalness:.86}))
+  const bronze=track(new T.MeshStandardMaterial({map:diff,bumpMap:bump,bumpScale:.085,color:0xddcabc,roughness:.57,metalness:.64}))
+  const gold=track(new T.MeshStandardMaterial({color:0x93704f,bumpMap:bump,bumpScale:.05,roughness:.56,metalness:.67}))
   return {bronze,gold}
  }
 
@@ -185,7 +178,7 @@ const bossRankAsur=(()=>{
    }
   }))
   diff.colorSpace=T.SRGBColorSpace
-  return track(new T.MeshStandardMaterial({map:diff,bumpMap:diff,bumpScale:.12,roughness:.38,metalness:.74}))
+  return track(new T.MeshStandardMaterial({map:diff,bumpMap:diff,bumpScale:.12,color:0xccad98,roughness:.55,metalness:.65}))
  }
 
  // Heavy woven crimson temple cloth with tarnished gold brocade border & folds
@@ -300,23 +293,22 @@ const bossRankAsur=(()=>{
 
  // Helper: layered curved bronze shoulder pauldron armor plates (3 overlapping scales, NOT a ball!)
  function buildPauldron(parent,side,upper,bronze,gold){
-  const pg=group(parent,side*.15,.65,0)
-  const plateCount=upper?3:2
-  for(let k=0;k<plateCount;k++){
-   const sc=1.08-k*.16
-   const pGeo=track(new T.SphereGeometry(2.15*sc,14,10,0,PI*1.15,.15,PI*.46))
-   const plate=put(pg,new T.Mesh(pGeo,bronze),side*(k*.55),.52-k*.48,0)
-   plate.rotation.z=-side*(.35+k*.22)
-   plate.rotation.y=side>0?-PI*.55:PI*.45
-   plate.scale.set(1.05,.82,1.08)
-   // Raised gold trim rim along bottom edge of each armor plate
-   const rimGeo=track(new T.TorusGeometry(1.98*sc,.09,6,18,PI*1.05))
-   const rim=put(pg,new T.Mesh(rimGeo,gold),side*(.35+k*.52),-.18-k*.46,0)
-   rim.rotation.x=PI/2;rim.rotation.y=side*(.32+k*.22)
+  // Each overlapping shell and its bound edge follow the same scalloped arc.
+  for(let k=0;k<(upper?3:1);k++){
+   function shell(u,v){
+    const a=(u-.5)*3.65
+    const r=(upper?2.16:1.78)-.17*k+.12*sin(v*PI)+.07*cos(6*a)
+    const x=(upper?-1.1:-.55)+k*.69+v*(1.22+.2*cos(6*a))+.33*(1-cos(a))
+    return [side*x,r*cos(a)+.18-.2*v,r*sin(a),u*2,v]
+   }
+   const plate=reliefGrid(32,10,shell,side<0)
+   put(parent,new T.Mesh(plate,bronze),0,0,0)
+   const edge=reliefGrid(32,4,(u,v)=>{
+    const [x,y,z]=shell(u,.88+.12*v),s=1.01+.027*sin(v*PI)
+    return [x,y*s,z*s,u,v]
+   },side<0)
+   put(parent,new T.Mesh(edge,gold),0,0,0)
   }
-  // Ornate central crest ridge on top shoulder plate
-  const crest=put(pg,new T.Mesh(track(new T.ConeGeometry(.42,1.25,6)),gold),side*.35,1.85,.1)
-  crest.rotation.z=-side*.55
  }
 
  // Helper: sculpted diamond-section broad greatsword blade
@@ -342,6 +334,27 @@ const bossRankAsur=(()=>{
   return track(g)
  }
 
+ // Sample static relief once. All surfaces remain on the original animated pivots.
+ function reliefGrid(cols,rows,sample,reverse=false){
+  const pos=[],uv=[],idx=[],colors=[]
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+   const [x,y,z,u,v,shade]=sample(i/cols,j/rows)
+   pos.push(x,y,z);uv.push(u,v)
+   if(shade!==undefined)colors.push(shade,shade,shade)
+   if(i&&j){
+    const d=j*(cols+1)+i,a=d-cols-2
+    idx.push(a,a+1,d-1,a+1,d,d-1)
+   }
+  }
+  const geo=track(new T.BufferGeometry())
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  if(colors.length)geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(reverse?idx.reverse():idx)
+  geo.computeVertexNormals()
+  return geo
+ }
+ function bell(x){return Math.exp(-x*x)}
  function buildBoss(){
   clear()
   const {bodySkin,faceSkin}=makeStoneSkinMats()
@@ -359,7 +372,7 @@ const bossRankAsur=(()=>{
   const rockCyl=chiselGeo(new T.CylinderGeometry(1,.92,1,14,4),.055,4.2,23)
   const cyl12=track(new T.CylinderGeometry(1,1,1,12))
   const cone10=track(new T.ConeGeometry(1,1,10))
-  const torus=track(new T.TorusGeometry(1,.18,10,24))
+  const torus=track(new T.TorusGeometry(1,.092,8,24))
 
   // Root anchored deep in the misty valley below the summit rim!
   const root=group(stage,0,-7.8,-22.2)
@@ -398,47 +411,50 @@ const bossRankAsur=(()=>{
   put(waist,new T.Mesh(cone10,bronze),0,-1.55,3.08).scale.set(.64,1.2,.64)
   {const br=put(waist,new T.Mesh(torus,gold),0,-2.05,3.08);br.rotation.x=PI/2;br.scale.set(.52,.52,.3)}
 
-  // --- SCULPTED CHISELED VOLCANIC STONE TORSO (Organic V-taper, NOT spheres!) ---
+  // Continuous rib cage, obliques, chest and sloping trapezius.
   const torso=group(waist,0,.8,0)
-  // Tapered sculptural torso core (broad chest narrowing to solid waist)
-  const coreGeo=chiselGeo(new T.CylinderGeometry(4.65,3.45,7.4,18,6),.055,2.6,31)
-  const core=put(torso,new T.Mesh(coreGeo,bodySkin),0,3.8,0)
-  core.scale.set(1.08,1,.66)
-  // Broad sculpted pectorals, lats & trapezius slabs (chiseled granite planes)
-  for(const s of [-1,1]){
-   const pec=put(torso,new T.Mesh(rockSph,bodySkin),s*2.05,5.35,1.72)
-   pec.scale.set(2.35,1.48,1.12);pec.rotation.y=-s*.18;pec.rotation.z=s*.08
-   const lat=put(torso,new T.Mesh(rockCyl,bodySkin),s*3.55,3.95,-.15)
-   lat.scale.set(1.45,4.2,1.65);lat.rotation.z=-s*.22
-   const trap=put(torso,new T.Mesh(rockSph,bodySkin),s*2.35,7.45,-.18)
-   trap.scale.set(2.35,1.45,1.78);trap.rotation.z=-s*.36
-   // Chiseled flat-edged abdominal slabs (not round balls)
-   for(let r=0;r<3;r++){
-    const ab=put(torso,new T.Mesh(rockSph,bodySkin),s*.92,3.45-r*1.02,1.98)
-    ab.scale.set(.96,.48,.42)
-   }
+  function width(y){return 3.45+1.58*bell((y-6)/3.1)-2.86*Math.max(0,(y-7.15)/1.5)**1.4}
+  function chest(x,y){
+   const a=Math.abs(x),edge=Math.sqrt(Math.max(0,1-(x/width(y))**2))
+   const pec=.75*bell(((a-2.1)/1.93)**2)*bell(((y-5.58-.085*a)/1.34)**2)
+   const abs=.35*bell((a-.91)/.81)*(bell((y-3.54)/.51)+bell((y-2.39)/.55)+bell((y-1.17)/.64))
+   const flank=.29*bell((a-2.3-.24*y)/.61)*bell((y-3)/2)
+   return edge*(2.09+.36*bell((y-5)/2.4)+pec+abs+flank-.16*bell(x/.28)-.6*bell((y-8.7)/.95))
   }
-  // Ornate Crossed Bronze Chest Straps + Embossed Kirtimukha Chest Medallion
-  for(const s of [-1,1]){
-   const strap=put(torso,new T.Mesh(cube,bronze),s*1.55,4.25,2.25)
-   strap.scale.set(.62,5.9,.26);strap.rotation.z=s*.52;strap.rotation.y=-s*.16
+  const trunk=reliefGrid(88,48,(u,v)=>{
+   const y=v*8.65,a=(u-.5)*TAU,x=sin(a)*width(y)
+   // Bake soft muscle occlusion into the surface, without another lighting pass.
+   const ax=Math.abs(x)
+   const fold=.54*bell((y-4.33-.08*ax)/.24)+.28*bell(x/.26)
+   const ribs=.39*bell((ax-.97)/1.35)*(bell((y-2.99)/.18)+bell((y-1.82)/.18))
+   const shade=1-Math.max(0,cos(a))*(fold+ribs+.22*bell((ax-2.1)/.26)*bell((y-2)/2))
+   return [x,y,cos(a)>0?chest(x,y):cos(a)*(2+.5*bell((y-6)/2)),u*2,v,shade]
+  })
+  put(torso,new T.Mesh(trunk,bodySkin),0,0,0)
+  // Fitted embossed belts with raised seams, sharing the chest profile.
+  for(const side of [-1,1]){
+   const strap=reliefGrid(10,46,(u,v)=>{
+    const y=.03+7.53*v,x=side*(y-5.45)*.57+(u-.5)*.61
+    return [x,y,chest(x,y)+.09+.053*sin(PI*u)+.043*cos(10*PI*u),v*2,u]
+   })
+   put(torso,new T.Mesh(strap,bronze),0,0,0)
   }
-  const med=group(torso,0,5.45,2.92)
+  const med=group(torso,0,5.45,2.97)
   const mDisc=put(med,new T.Mesh(track(new T.CylinderGeometry(1.22,1.28,.36,20)),bronze),0,0,0);mDisc.rotation.x=PI/2
   put(med,new T.Mesh(track(new T.CircleGeometry(1.18,24)),medallionMat),0,0,.2)
   put(med,new T.Mesh(torus,gold),0,0,.1).scale.set(1.24,1.24,.52)
 
   // Multi-fold Draped Crimson Temple Shawl across left shoulder & chest
-  const sashCurve=new T.CatmullRomCurve3([
-   new V(3.4,7.6,.4),new V(3.0,6.1,2.65),new V(2.35,3.7,2.85),new V(1.75,.5,2.78)
-  ])
-  const sashGeo=track(new T.TubeGeometry(sashCurve,16,.72,8,false))
-  sashGeo.scale(1.15,1,.38)
-  put(torso,new T.Mesh(sashGeo,crimson),0,0,0)
+  const shawl=reliefGrid(24,42,(u,v)=>{
+   const y=7.76*v,x=1.8+1.42*v+.53*sin(v*PI)+(u-.5)*(1.43-.27*v)
+   const folds=.115*sin(u*PI*6+sin(v*5))+.055*sin(u*PI*12+v*4)
+   return [x,y,chest(x,y)+.32+folds-.28*bell((v-1)/.06),v,u]
+  })
+  put(torso,new T.Mesh(shawl,crimson),0,0,0)
 
   // --- SCULPTED FIERCE DEMON HEAD, JAW, TUSKS, FLOWING HAIR & RIDGED HORNS ---
   const neck=group(torso,0,7.9,.2)
-  put(neck,new T.Mesh(rockCyl,bodySkin),0,.55,0).scale.set(1.78,1.65,1.58)
+  put(neck,new T.Mesh(rockCyl,faceSkin),0,.55,0).scale.set(1.78,1.65,1.58)
   const head=group(neck,0,1.88,.35)
   // --- HIGH-DETAIL SCULPTED ASUR FACE & CRANIUM ---
   const mouthDark=track(new T.MeshStandardMaterial({color:0x1b0b0c,roughness:.92}))
@@ -542,9 +558,20 @@ const bossRankAsur=(()=>{
 
    // Sculpted volcanic stone upper arm (deltoid + bicep + tricep)
    const uLen=4.8
-   const uArm=put(shoulder,new T.Mesh(rockCyl,bodySkin),side*(uLen*.5),0,0)
-   uArm.rotation.z=PI/2;uArm.scale.set(1.16,uLen,1.16)
-   put(shoulder,new T.Mesh(rockSph,bodySkin),side*2.35,.42,.26).scale.set(1.48,1.18,1.16)
+   function limb(parent,len,fore){
+    const geo=reliefGrid(28,24,(u,v)=>{
+     const a=u*TAU,x=v*len
+     const peak=bell((x-2.28)/1.06)
+     const radius=fore
+      ?.85+.39*bell((x-1.05)/1.14)+.06*cos(4*a+x)*sin(v*PI)
+      :1.01+.49*bell((x-.47)/1.17)+peak*(.38+.14*cos(a-.7)+.09*cos(3*a-.35*x))
+     return [side*x,cos(a)*radius+(fore?-.09:.13)*sin(v*PI),sin(a)*radius*.96,
+      u+(upper?.21:.52),v*.68+(fore?.38:0)+(side<0?.31:0),
+      .95-.29*bell((x-3.36)/.65)-.27*bell((x-1.45)/.31)*sin(a)**2]
+    },side<0)
+    put(parent,new T.Mesh(geo,bodySkin),0,0,0)
+   }
+   limb(shoulder,uLen,false)
    // Ornate bronze bicep band with gold rims
    const band=put(shoulder,new T.Mesh(cyl12,bronze),side*3.35,0,0)
    band.rotation.z=PI/2;band.scale.set(1.26,.82,1.26)
@@ -555,29 +582,28 @@ const bossRankAsur=(()=>{
 
    // Elbow joint pivot + armored elbow cop
    const elbow=group(shoulder,side*uLen,0,0)
-   put(elbow,new T.Mesh(rockSph,bodySkin),0,0,0).scale.set(1.12,1.12,1.12)
+   put(elbow,new T.Mesh(rockSph,faceSkin),0,0,0).scale.set(1.12,1.12,1.12)
    put(elbow,new T.Mesh(rockSph,bronze),0,-.35,-.55).scale.set(.82,.76,.62)
 
    // Sculpted forearm + flared layered bronze gauntlet/bracer
    const fLen=4.5
-   const fArm=put(elbow,new T.Mesh(rockCyl,bodySkin),side*(fLen*.5),0,0)
-   fArm.rotation.z=PI/2;fArm.scale.set(1.02,fLen,1.02)
+   limb(elbow,fLen,true)
    const brGeo=track(new T.CylinderGeometry(1.14,1.26,2.45,14))
    const bracer=put(elbow,new T.Mesh(brGeo,bronze),side*2.95,0,0)
    bracer.rotation.z=side*PI/2
-   for(const ox of [1.75,2.95,4.1]){
+   for(const ox of [1.75,4.1]){
     const br=put(elbow,new T.Mesh(torus,gold),side*ox,0,0)
     br.rotation.y=PI/2;br.scale.set(ox>3.5?1.14:1.22,ox>3.5?1.14:1.22,.44)
    }
 
    // Wrist & Sculpted 5-Fingered Stone Fist
    const wrist=group(elbow,side*fLen,0,0)
-   put(wrist,new T.Mesh(rockSph,bodySkin),side*.62,0,0).scale.set(.92,.84,.92)
+   put(wrist,new T.Mesh(rockSph,faceSkin),side*.62,0,0).scale.set(.92,.84,.92)
    for(let f=0;f<4;f++){
-    const fg=put(wrist,new T.Mesh(rockCyl,bodySkin),side*(1.02+f*.05),-.4+f*.26,.58)
+    const fg=put(wrist,new T.Mesh(rockCyl,faceSkin),side*(1.02+f*.05),-.4+f*.26,.58)
     fg.scale.set(.23,.72,.23);fg.rotation.x=PI*.42
    }
-   const thumb=put(wrist,new T.Mesh(rockCyl,bodySkin),side*.8,.66,.4)
+   const thumb=put(wrist,new T.Mesh(rockCyl,faceSkin),side*.8,.66,.4)
    thumb.scale.set(.25,.74,.25);thumb.rotation.z=side*.65
 
    const weapon=group(wrist,side*.95,0,.35)
