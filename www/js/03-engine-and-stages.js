@@ -434,15 +434,15 @@ function loadStage(index){
  if(ice)box(land,'#233b61',0,-1.4,0,80,.08,80)
  }
  if(index>=0&&index<5)horizon(land,index,rand)
- // Grounded surrounding land, rocky embankments & stone foundation skirt for every non-Swarg stage (index !== 5).
- if(index!==5&&index!==11){
-  const isDwarpal=index===3,isSnow=index===1,isBlood=index===9,isNaga=index===10,isMount=index===7||index===8
+ // Nagin Van builds its own banks and ridges. The generic plinth would cover its river and trail.
+ if(index!==5&&index!==10&&index!==11){
+  const isDwarpal=index===3,isSnow=index===1,isBlood=index===9,isMount=index===7||index===8
   const isLavaStage=index===2||index===4||index===6
-  const terrColor=isSnow?0x6889a8:isNaga?0x3a7a38:isDwarpal?0x22182a:isBlood?0x381720:isMount?0x353342:isLavaStage?0x351d23:0x44302f
-  const ridgeColor=isSnow?0x9ec0de:isNaga?0x61a649:isDwarpal?0x3c273d:isBlood?0x5e252e:isMount?0x58556b:isLavaStage?0x5c2e2c:0x6d4a3f
-  const valleyColor=isSnow?0x293b52:isNaga?0x26592b:isDwarpal?0x0d0912:isBlood?0x18090e:isMount?0x191822:isLavaStage?0x190d11:0x1e1519
-  const plinthColor=isSnow?0x31455e:isNaga?0x2d542e:isDwarpal?0x181320:isBlood?0x241016:isMount?0x23222d:isLavaStage?0x25161c:0x2c2024
-  const rockColor=isSnow?0x4c6887:isNaga?0x4b6948:isDwarpal?0x2c1e30:isBlood?0x421b25:isMount?0x403e4f:isLavaStage?0x3d2228:0x3f2d2e
+  const terrColor=isSnow?0x6889a8:isDwarpal?0x22182a:isBlood?0x381720:isMount?0x353342:isLavaStage?0x351d23:0x44302f
+  const ridgeColor=isSnow?0x9ec0de:isDwarpal?0x3c273d:isBlood?0x5e252e:isMount?0x58556b:isLavaStage?0x5c2e2c:0x6d4a3f
+  const valleyColor=isSnow?0x293b52:isDwarpal?0x0d0912:isBlood?0x18090e:isMount?0x191822:isLavaStage?0x190d11:0x1e1519
+  const plinthColor=isSnow?0x31455e:isDwarpal?0x181320:isBlood?0x241016:isMount?0x23222d:isLavaStage?0x25161c:0x2c2024
+  const rockColor=isSnow?0x4c6887:isDwarpal?0x2c1e30:isBlood?0x421b25:isMount?0x403e4f:isLavaStage?0x3d2228:0x3f2d2e
   const hw=isDwarpal?13.2:width/2,hd=isDwarpal?12.4:depth/2,cz=isDwarpal?-2:0
   // 280x280 high-detail vertex-colored terrain apron seamlessly connecting courtyard edges to distant mountains.
   const tSeg=handheld?38:64,tGeo=new T.PlaneGeometry(280,280,tSeg,tSeg)

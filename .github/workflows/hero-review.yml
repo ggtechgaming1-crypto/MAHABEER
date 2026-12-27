@@ -36,6 +36,35 @@ jobs:
           path: captures/
           retention-days: 30
 
+  forest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: original
+          ref: 92c7ea787e07f9b3e2890719ff026b26b95fcfa5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix review --no-save playwright-core@1.55.0
+      - name: Check Nagin Van puzzles, arena, wind and re-entry
+        run: CAPTURE=captures/after node review/forest.cjs
+      - name: Capture the previous hero build from the same positions
+        run: BASE=1 CAPTURE=captures/before node review/forest.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Nagin-Van-Chapter-11
+          path: captures/
+          retention-days: 30
+
   build-apk:
     runs-on: ubuntu-latest
     steps:
@@ -84,7 +113,7 @@ jobs:
           ls -lh release-apk/
           apk=release-apk/Mahaveer-The-Last-Guardian-v10.apk
           unzip -tq "$apk"
-          for src in www/js/0{5,6,7}-*.js; do
+          for src in www/js/{03,05,06,07,12}-*.js; do
             unzip -p "$apk" "assets/public/${src#www/}" | cmp - "$src"
           done
           sha256sum "$apk"

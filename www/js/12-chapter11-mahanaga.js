@@ -2,48 +2,486 @@
 // Vast 56x106 sunlit green forest valley (NO indoor walls/rooms), 2 open-air mystical puzzles,
 // sculpted Naga Warrior & Venom Fiend + demons, and Main Boss: महानागिन वासुकि (Colossal Forest Serpent).
 
+// Nagin Van. Artwork is generated locally for this stage only. The floor,
+// plants and trail use the same world coordinates, including the six shrines.
+const nagaGrove=(()=>{
+ const width=45.2,depth=106
+ const sanctums=[[-14.5,24],[0,19.5],[14.5,24],[-15,-2],[15,-2],[0,-11.5]]
+ const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
+ const pathX=z=>1.35*sin((z-14)*PI/16)+.8*sin((z-14)*PI/8)
+ const pathWidth=z=>1.45+.32*cos(z*.73)+.17*sin(z*1.5)
+ function openGround(x,z){
+  for(const [cx,cz] of sanctums)if((x-cx)**2+(z-cz)**2<3.45**2)return true
+  return Math.abs(x)<7&&(Math.abs(z-14)<1.3||Math.abs(z+18)<1.3)
+ }
+ // Periodic value noise for small detail and softly broken shafts of sunlight.
+ function field(seed){
+  const random=seeded(seed),a=Float32Array.from({length:65536},random)
+  return (x,y)=>{
+   const u=Math.floor(x),v=Math.floor(y),i=u&255,j=(u+1)&255,k=(v&255)<<8,l=((v+1)&255)<<8
+   const dx=smooth(x-u),dy=smooth(y-v)
+   return (a[k+i]*(1-dx)+a[k+j]*dx)*(1-dy)+(a[l+i]*(1-dx)+a[l+j]*dx)*dy
+  }
+ }
+ function floor(){
+  const noise=field(5121),rand=seeded(716)
+  const map=texture(640,1280,(c,w,h)=>{
+   const im=c.createImageData(w,h),p=im.data
+   for(let j=0;j<h;j++){
+    const z=(j/h-.5)*depth,axis=pathX(z),span=pathWidth(z)
+    for(let i=0;i<w;i++){
+     const x=(i/w-.5)*width,n=noise(x*.28,z*.28),fine=noise(x*1.5,z*1.5),fleck=rand()-.5
+     const shade=.62+.58*noise(x*.17+35,z*.21)+.27*smooth((fine+.6*n-.67)*3)
+     const spot=noise(x*.7,z*.64),silt=.56*spot+.44*fine-.5
+     let d=(Math.abs(x-axis)-span)+.9*(n-.5)+1.22*silt+.55*fleck
+     // Side paths to the two pairs of flanking shrines.
+     const branch=Math.min(Math.abs(z-22.2),Math.abs(z+5))
+     if(Math.abs(x)<15.5&&branch<6){
+      const trail=z>0?22.2+.12*Math.abs(x):-5+.2*Math.abs(x)
+      d=Math.min(d,Math.abs(z-trail)-.46+.38*sin(x*.87)+.8*silt+.32*fleck)
+     }
+     const track=1-smooth((d+.48)*.87)
+     const damp=smooth((Math.abs(x)-14)/9)
+     const sun=(shade-.21*damp)*(1+.32*silt+.26*fleck)
+     const gold=32*(n-.4)+24*silt
+     const r=71+gold,g=105+gold*.86,b=46+12*n+9*silt
+     const m=4*(j*w+i)
+     p[m]=sun*(r+(143+29*silt-r)*track)
+     p[m+1]=sun*(g+(110+25*silt-g)*track)
+     p[m+2]=sun*(b+(69+15*silt-b)*track)
+     p[m+3]=255
+    }
+   }
+   c.putImageData(im,0,0)
+   c.scale(w/width,h/depth);c.translate(width*.5,depth*.5)
+   // Small fallen leaves, mineral chips and fine stems, baked once.
+   for(let i=0;i<7200;i++){
+    const x=(rand()-.5)*width,z=(rand()-.5)*depth,r=.018+rand()**3*.086
+    const soil=Math.abs(x-pathX(z))<pathWidth(z)+.35
+    c.fillStyle=soil?(i%3?'#52352485':'#e2b97eae'):(i%4?'#243b2190':'#bbad49ac')
+    c.beginPath();c.ellipse(x,z,r,r*.42,rand()*PI,0,TAU);c.fill()
+   }
+   for(const [x,z] of sanctums){
+    const shade=c.createRadialGradient(x,z,.45,x,z,3.8)
+    shade.addColorStop(0,'#23271f85');shade.addColorStop(1,'#32322200')
+    c.fillStyle=shade;c.fillRect(x-4,z-4,8,8)
+   }
+  })
+  // High frequency lichen and dirt are tiled independently of the single
+  // valley-wide path. One texture read instead of a full bump pass.
+  const detail=texture(256,256,(c,w,h)=>{
+   const im=c.createImageData(w,h),p=im.data
+   for(let i=0;i<w*h;i++){
+    const shade=133+(rand()-.5)*116
+    p[4*i]=p[4*i+1]=p[4*i+2]=shade;p[4*i+3]=255
+   }
+   c.putImageData(im,0,0)
+   for(let i=0;i<3500;i++){
+    const x=rand()*w,y=rand()*h
+    c.strokeStyle=i%2?'#ffffff60':'#11111173'
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*5-2,y-rand()*7);c.stroke()
+   }
+  })
+  detail.colorSpace=T.NoColorSpace;detail.wrapS=detail.wrapT=T.RepeatWrapping
+  detail.anisotropy=Math.min(4,r.capabilities.getMaxAnisotropy())
+  stage.userData.stoneTextures=[map,detail]
+  const mat=new T.MeshStandardMaterial({map,roughness:1,metalness:0})
+  mat.onBeforeCompile=s=>{
+   s.uniforms.forestDetail={value:detail}
+   s.fragmentShader='uniform sampler2D forestDetail;\n'+s.fragmentShader.replace('#include <map_fragment>',
+    '#include <map_fragment>\n diffuseColor.rgb *= .30+1.4*texture2D(forestDetail,vMapUv*vec2(9.,21.)).r;')
+  }
+  return mat
+ }
+ // Lobed, forked sprays with open space between sunlit terminal leaves.
+ function foliage(){
+  return texture(512,512,(c,w,h)=>{
+   const rand=seeded(2281)
+   const greens=['#243d2d','#2f5231','#3c6536','#4c7935','#679139','#86ab42','#adca5a','#cdd96d']
+   const sprays=[]
+   for(let j=0;j<69;j++){
+    const angle=j*2.4,rad=Math.sqrt((j+.2)/69)
+    const x=.5+cos(angle)*.35*rad,y=.50+sin(angle)*.35*rad
+    sprays.push({x:x*w,y:y*h,tone:clamp(Math.floor((1-y)*4.8+rand()*2.4),1,5),size:.64+rand()*.56})
+   }
+   sprays.sort((a,b)=>b.y-a.y)
+   c.lineCap='round'
+   for(const {x,y,tone,size} of sprays){
+    const length=54*size
+    c.strokeStyle='#32291e';c.lineWidth=2
+    c.beginPath();c.moveTo(256+(x-256)*.54,284+(y-284)*.54);c.lineTo(x,y);c.stroke()
+    for(let j=0;j<53;j++){
+     const u=rand()*TAU,d=length*Math.sqrt(rand()),px=x+cos(u)*d,py=y+sin(u)*d*.74
+     const a=cos(u)*.48+rand()*.88-.44,b=(6+rand()*12)*size
+     c.fillStyle=greens[clamp(tone+(py<y?1:-1)+Math.floor(rand()*3)-1,0,7)]
+     c.beginPath();c.ellipse(px,py,b,b*(.32+rand()*.26),a,0,TAU);c.fill()
+    }
+   }
+  })
+ }
+ function bark(){
+  const rand=seeded(491)
+  const tex=texture(256,512,(c,w,h)=>{
+   c.fillStyle='#655344';c.fillRect(0,0,w,h)
+   for(let i=0;i<860;i++){
+    const x=rand()*w,y=rand()*h-90,long=15+rand()*145
+    c.strokeStyle=i%2?'#231d1e68':'#b8a07d4d';c.lineWidth=.6+rand()**2*5
+    c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x+7,y+long*.28,x-7,y+long*.67,x+1,y+long);c.stroke()
+   }
+   for(let i=0;i<380;i++){
+    c.fillStyle=i%2?'#a3a36344':'#42522665'
+    c.beginPath();c.ellipse(rand()*w,rand()*h,rand()*6,rand()*11,rand(),0,TAU);c.fill()
+   }
+  })
+  tex.wrapS=tex.wrapT=T.RepeatWrapping
+  return tex
+ }
+ // A reusable forked trunk, with a continuous taper from buttress to crown.
+ function treeForm(seed){
+  const rand=seeded(seed),p=[],uv=[],color=[],index=[],sprays=[]
+  function limb(path,sides){
+   const base=p.length/3,b=new V(),n=new V(),tangent=new V(),aux=new V(0,0,1)
+   let dist=0
+   for(let j=0;j<path.length;j++){
+    const [x,y,z,radius]=path[j],prev=path[Math.max(0,j-1)],next=path[Math.min(j+1,path.length-1)]
+    dist+=hypot(x-prev[0],y-prev[1],z-prev[2])
+    tangent.set(next[0]-prev[0],next[1]-prev[1],next[2]-prev[2]).normalize()
+    if(!j&&Math.abs(tangent.z)>.82)aux.set(1,0,0)
+    n.crossVectors(tangent,aux).normalize();b.crossVectors(tangent,n).normalize()
+    aux.copy(b).negate()
+    for(let k=0;k<=sides;k++){
+     const a=TAU*k/sides,rad=radius*(1+.08*cos(3*a+y*.5)+.065*sin(a*5))
+     const u=cos(a)*rad,v=sin(a)*rad
+     p.push(x+n.x*u+b.x*v,y+n.y*u+b.y*v,z+n.z*u+b.z*v)
+     uv.push(k/sides,dist*.46)
+     const light=.56+.44*smooth(y/2)+.09*cos(4*a)
+     color.push(light,light+(y<.85?.16:0),light*.92)
+     if(j&&k){
+      const i=base+j*(sides+1)+k,d=i-sides-1
+      index.push(d-1,d,i-1,d,i,i-1)
+     }
+    }
+   }
+  }
+  const lean=rand()-.5
+  limb([[0,-.23,0,.87],[0,.38,0,.58],[.08,1.65,-.08,.43],[lean*.6,3.55,.18,.38],[lean,5.3,.05,.28],[lean*2,6.4,-.2,.19],[lean*2+.17,8,-.32,.065]],9)
+  for(let k=0;k<5;k++){
+   const a=k*TAU/5+rand()*.44,x=cos(a),z=sin(a)
+   limb([[.14*x,1.24,.14*z,.24],[.61*x,.28,.61*z,.26],[1.35*x,.06,1.35*z,.14],[1.86*x,-.08,1.86*z,.04]],4)
+  }
+  for(let k=0;k<8;k++){
+   const a=2.4*k+rand()*.44,l=2.15+rand()*.86-k*.105
+   const x=l*cos(a),z=l*sin(a),h=3.35+k*.43,dx=lean*(.55+k*.13),y=h+1.57+rand()*.52
+   limb([[dx,h,.06,.19-k*.009],[dx+.42*x,h+.52,.48*z,.15],[dx+.82*x,y-.88,.81*z,.104],[dx+x,y,z,.043]],5)
+   const x2=dx+.87*x-.42*z,z2=.88*z+.42*x
+   limb([[dx+.41*x,h+.52,.47*z,.122],[x2,y-.57,z2,.066],[x2-.1*z,y+.15,z2+.1*x,.023]],4)
+   sprays.push([dx+x,y,z,1.28+rand()*.5],[x2,y-.05,z2,1.14+rand()*.38])
+  }
+  sprays.push([lean*2,8.15,-.32,2.1],[lean,7.5,.22,2.35],[lean,6.45,0,2.28])
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  geo.setIndex(index);geo.computeVertexNormals()
+  return {geo,sprays}
+ }
+ // Shared cutout coverage, opaque depth writes and flexible tips. No
+ // transparent sorting and no per-frame changes to instance buffers.
+ function leaves(map,wind,move,grass=false){
+  const mat=new T.MeshBasicMaterial({map,side:T.DoubleSide,alphaTest:grass?.32:.43})
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.groveTime=wind
+   shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    vec4 world=instanceMatrix*vec4(transformed,1.);
+    vec2 root=instanceMatrix[3].xz;
+    float phase=dot(root,vec2(.82,.45))+groveTime*1.72;
+    float sway=sin(phase)+.36*sin(phase*1.84+root.y);
+    world.x+=sway*${move.toFixed(3)}*uv.y*uv.y;
+    world.z+=sway*${(move*.42).toFixed(3)}*uv.y;
+    ${grass?'world.y=mix(instanceMatrix[3].y,world.y,1.-smoothstep(17.,30.,distance(root,cameraPosition.xz)));':''}
+    vec4 mvPosition=modelViewMatrix*world;
+    gl_Position=projectionMatrix*mvPosition;`)
+  }
+  mat.customProgramCacheKey=()=> 'nagaGrove_'+move+(grass?'_floor':'')
+  return mat
+ }
+ function landscape(){
+  const wind={value:0},rand=seeded(117902),owned=new Set()
+  stage.userData.groveWind=wind
+  // Stage retirement also releases custom geometries. Shared engine meshes
+  // and the existing character textures are never added to this set.
+  stage.addEventListener('removed',()=>{for(const resource of owned)resource.dispose();owned.clear()})
+  function keep(x){owned.add(x);return x}
+  keep(stage.userData.sky.geometry)
+  const dummy=new T.Object3D(),tint=new T.Color()
+  function instances(name,geo,mat,list){
+   const mesh=new T.InstancedMesh(geo,mat,list.length)
+   mesh.name=name
+   for(let i=0;i<list.length;i++){
+    const [x,y,z,sx,sy,sz,yaw,pitch,roll,r,g,b]=list[i]
+    dummy.position.set(x,y,z);dummy.rotation.set(pitch,yaw,roll,'YXZ');dummy.scale.set(sx,sy,sz)
+    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
+    if(r!==undefined)mesh.setColorAt(i,tint.setRGB(r,g,b))
+   }
+   mesh.computeBoundingSphere()
+   stage.add(mesh)
+   return mesh
+  }
+  // Variable ridgelines beyond the streams. Trees share the ridge height
+  // function, including the reverse view from the boss clearing.
+  const noise=field(281)
+  function elevation(x,z){
+   const rise=Math.max(Math.abs(x)-26.8,Math.abs(z)-51.5)
+   return -.35+smooth(rise/21)*(6.8+noise(x*.125,z*.105)*8+noise(x*.32,z*.23)*3)
+    +smooth((rise-14)/14)*6.8
+  }
+  const ridge=keep(new T.PlaneGeometry(128,174,64,78))
+  ridge.rotateX(-PI/2)
+  const pts=ridge.attributes.position,colors=[]
+  for(let k=0;k<pts.count;k++){
+   const x=pts.getX(k),z=pts.getZ(k),y=elevation(x,z),v=.51+noise(x*.22,z*.18)*.81
+   pts.setY(k,y)
+   colors.push(.048*v,.125*v,.064*v)
+  }
+  ridge.setAttribute('color',new T.Float32BufferAttribute(colors,3));ridge.computeVertexNormals()
+  const texCoords=ridge.attributes.uv
+  for(let i=0;i<texCoords.count;i++)texCoords.setXY(i,texCoords.getX(i)*5,texCoords.getY(i)*7)
+  const ridgeMat=keep(new T.MeshLambertMaterial({vertexColors:true,map:grain}))
+  stage.add(new T.Mesh(ridge,ridgeMat))
+  const wood=keep(new T.MeshLambertMaterial({map:keep(bark()),vertexColors:true,side:T.DoubleSide}))
+  const leaf=keep(leaves(keep(foliage()),wind,.088))
+  const quad=keep(new T.PlaneGeometry(1,1))
+  const forms=[treeForm(114),treeForm(309)],trunks=[[],[]],tops=[],scrub=[]
+  const floor=ground.material.map.image,ctx=floor.getContext('2d')
+  ctx.save();ctx.scale(floor.width/width,floor.height/depth);ctx.translate(width*.5,depth*.5)
+  // Accumulate small contact shadows on one half-resolution mask.
+  // Composite once, avoiding thousands of canvas image resizes.
+  const mask=document.createElement('canvas')
+  const mw=mask.width=floor.width/2,mh=mask.height=floor.height/2
+  const ink=mask.getContext('2d'),shade=ink.createImageData(mw,mh)
+  function contact(x,z,size){
+   const px=(x/width+.5)*mw,pz=(z/depth+.5)*mh,r=Math.max(1.5,size*mw/width)
+   for(let j=Math.max(0,Math.floor(pz-r));j<=Math.min(mh-1,pz+r);j++){
+    const v=(j-pz)*1.45/r
+    for(let i=Math.max(0,Math.floor(px-r));i<=Math.min(mw-1,px+r);i++){
+     const q=1-((i-px)/r)**2-v*v
+     if(q>0){
+      const k=(j*mw+i)*4+3
+      shade.data[k]=Math.max(shade.data[k],q*q*94)
+     }
+    }
+   }
+  }
+  function patch(x,z,size,dark){
+   if(size<1){contact(x,z,size);return}
+   const g=ctx.createRadialGradient(x,z,0,x,z,size)
+   g.addColorStop(0,dark?'rgba(11,23,15,.66)':'rgba(13,36,26,.39)')
+   g.addColorStop(1,'rgba(18,34,23,0)')
+   ctx.fillStyle=g;ctx.fillRect(x-size,z-size,size*2,size*2)
+  }
+  // Interlocking leaf sprays at several pitches keep the crowns full as
+  // the player rotates the camera or looks upward from below the canopy.
+  function clump(list,x,y,z,w,light,count){
+   const a=rand()*TAU,amber=rand()*.28
+   for(let k=0;k<count;k++){
+    const yaw=a+k*PI/count,dx=(rand()-.5)*w*.44,dz=(rand()-.5)*w*.44
+    const tilt=k===2?1.13:.18+rand()*.44
+    const lum=light*(.84+.27*rand())
+    list.push([x+dx,y+w*(k*.105-.12),z+dz,w*2.23,w*(1.42+rand()*.63),1,yaw,tilt,(rand()-.5)*.62,
+     lum*(.78+amber),lum,lum*(.84+rand()*.22)])
+   }
+  }
+  function tree(x,z,sc,variant){
+   const y=Math.max(0,elevation(x,z)),a=rand()*TAU
+   trunks[variant].push([x,y,z,sc,sc,sc,a,0,0])
+   const light=.85+rand()*.32
+   for(const [dx,h,dz,w] of forms[variant].sprays){
+    const px=x+(dx*cos(a)+dz*sin(a))*sc,pz=z+(dz*cos(a)-dx*sin(a))*sc
+    clump(tops,px,y+h*sc,pz,w*sc,light*(.37+.84*smooth((h-4.8)/3.45)),h<7.2?2:3)
+   }
+   patch(x,z,2*sc,true);patch(x-1.86*sc,z+1.4*sc,5.3*sc,false)
+  }
+  for(let side of [-1,1]){
+   for(let i=0;i<17;i++){
+    const z=-48+i*6+(rand()-.5)*1.9,x=side*(21.15+rand()*.95)
+    tree(x,z,.84+rand()*.66,i%2)
+   }
+   for(let k=0;k<7;k++)tree((k-3)*6.68+(rand()-.5),side*51,.91+rand()*.54,k%2)
+   // A broken silhouette in the distance, shaded toward cool forest blue.
+   for(let i=0;i<127;i++){
+    const end=i>73
+    const x=end?(rand()-.5)*79:side*(30+rand()*21)
+    const z=end?side*(54+rand()*17):(rand()-.5)*118
+    const w=2.1+rand()*2.36
+    clump(tops,x,elevation(x,z)+w*.06,z,w,.29+rand()*.38,2)
+   }
+  }
+  // A few tall sentinels frame the two gates without occupying the trail.
+  for(const sign of [-1,1]){
+   tree(sign*20.68,19,1.55,0)
+   tree(sign*20.8,-23,1.7,1)
+  }
+  for(let k=0;k<forms.length;k++)instances('naga-trunks',keep(forms[k].geo),wood,trunks[k])
+  for(let i=0;i<149;i++){
+   const x=(i%2?1:-1)*(18.45+rand()*4),z=(rand()-.5)*101,w=.45+rand()*1.15
+   if(openGround(x,z))continue
+   clump(scrub,x,w*.5,z,w,.61+rand()*.55,3);patch(x,z,w*1.27,true)
+  }
+  for(const z of [14,-18])for(const s of [-1,1]){
+   // Frame the existing stones with small overhanging branches.
+   clump(scrub,s*7.4,6.73,z,1.57,.94,3)
+   for(let i=0;i<9;i++){
+    const a=i*2.4
+    clump(scrub,s*7.4+1.35*cos(a),6.48-.44*rand(),z+1.41*sin(a),.54+.29*rand(),.76,2)
+   }
+   clump(scrub,s*13.5,4.0,z,2.34,.92,3)
+   for(let i=0;i<6;i++)clump(scrub,s*(11.1+rand()*4.9),.44+rand()*.33,z+1.7+rand()*1.4,.87,.91,2)
+   patch(s*7.4,z,3.7,true);patch(s*13.5,z,5.5,true)
+  }
+  // Low riparian growth connects the waterline to the wooded slope.
+  // Anchor the second row of trunks below the bank even at oblique angles.
+  const bank=[]
+  for(const sign of [-1,1]){
+   for(let i=0;i<45;i++){
+    const x=sign*(27.6+rand()*1.8),z=i*2.33-51.3
+    const w=1.29+rand()*1.09
+    clump(scrub,x,elevation(x,z)+w*.4,z,w,.52+rand()*.2,2)
+    if(i%3===0){
+     const h=4.6+rand()*3.2,y=elevation(x,z)-.48
+     bank.push([x,y,z,1,h,1,rand()*PI,.055,0])
+     clump(tops,x,y+h,z,w*1.45,.68,3)
+     clump(tops,x+.68,y+h-.92,z-.82,w,.45,2)
+    }
+   }
+  }
+  const stem=keep(new T.CylinderGeometry(.19,.44,1,7).translate(0,.5,0))
+  const branch=keep(new T.MeshLambertMaterial({map:wood.map,color:0x9c9b8d}))
+  instances('naga-far-bank',stem,branch,bank)
+  instances('naga-crowns',quad,leaf,tops)
+  instances('naga-understory',quad,leaf,scrub)
+  groundCover(rand,wind,keep,instances,patch)
+  ctx.restore()
+  ink.putImageData(shade,0,0);ctx.drawImage(mask,0,0,floor.width,floor.height)
+  ground.material.map.needsUpdate=true
+ }
+ function meadow(kind){
+  return texture(256,192,(c,w,h)=>{
+   const rand=seeded(619+kind)
+   const base=['#253d1e','#324b20','#365622','#416426']
+   const tips=['#87a33d','#95b347','#b0bf4b','#c0c554','#c5d876']
+   for(let i=0;i<77;i++){
+    const root=24+rand()*204,falloff=1-.67*Math.abs(root-128)/128
+    const x=root+(rand()-.56)*61+(root-128)*.14
+    const y=h-(.27+.71*rand())*falloff*h*(kind===1?.64:1),thick=2+rand()*4.4
+    const shade=c.createLinearGradient(0,h,0,y)
+    shade.addColorStop(0,base[i%4]);shade.addColorStop(.54,i%2?'#557827':'#698932')
+    shade.addColorStop(1,tips[Math.floor(rand()*5)])
+    c.fillStyle=shade
+    c.beginPath();c.moveTo(root-thick/2,h)
+    c.quadraticCurveTo(root-thick*.4,(y+h)*.5,x,y)
+    c.quadraticCurveTo(root+thick*.84,(y+h)*.5,root+thick/2,h)
+    c.fill()
+   }
+   if(kind===1){
+    for(let i=0;i<7;i++){
+     const x=37+i*29+rand()*20,y=20+rand()*87
+     c.strokeStyle='#839343';c.lineWidth=2;c.beginPath();c.moveTo(x+9,183)
+     c.quadraticCurveTo(x-6,110,x,y);c.stroke()
+     c.fillStyle=i%3?'#ffe98c':'#ffab60'
+     for(let k=0;k<5;k++){
+      const a=k*TAU/5
+      c.beginPath();c.ellipse(x+5*cos(a),y+5*sin(a),6,3.5,a,0,TAU);c.fill()
+     }
+     c.fillStyle='#dc6a25';c.beginPath();c.arc(x,y,3.5,0,TAU);c.fill()
+    }
+   }
+  })
+ }
+ // Broad arched blades are actual tapered strips at the foot of the
+ // forest. The finer grasses beneath them share one tuft texture.
+ function fronds(){
+  const rand=seeded(5689),v=[],uv=[],ix=[],colors=[]
+  for(let i=0;i<8;i++){
+   const a=i*2.4,span=.22+rand()*.42,h=.27+rand()*.61,b=.035+rand()*.046
+   const start=v.length/3
+   for(let j=0;j<=3;j++){
+    const u=j/3,width=b*[.18,1,.73,.01][j],d=.03+span*u
+    for(let side of [-1,1]){
+     v.push(cos(a)*d-sin(a)*width*side,h*u*(1.54-.78*u),sin(a)*d+cos(a)*width*side)
+     uv.push(.5+side*.5,u)
+     const glow=(.32+.84*u)*(side>0?.76:1)
+     colors.push(.29*glow,.50*glow,.083*glow)
+    }
+    if(j){
+     const k=start+j*2
+     ix.push(k-2,k-1,k,k-1,k+1,k)
+    }
+   }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(v,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setIndex(ix)
+  return g
+ }
+ function groundCover(rand,wind,keep,instances,patch){
+  const grassMat=keep(leaves(keep(meadow(0)),wind,.043,true))
+  const bloomMat=keep(leaves(keep(meadow(1)),wind,.039,true))
+  const ferns=keep(leaves(null,wind,.055,true))
+  ferns.vertexColors=true
+  ferns.defines={USE_UV:''}
+  const blade=keep(new T.PlaneGeometry(1,1).translate(0,.5,0))
+  const broad=[],flowers=[],noise=field(695)
+  const perBand=handheld?985:1380
+  for(let band=0;band<9;band++){
+   const grass=[]
+   for(let k=0;k<perBand;k++){
+    const z=(band+rand())*11.4-51.3,x=(rand()-.5)*44
+    const verge=Math.abs(x-pathX(z))-pathWidth(z)
+    if(openGround(x,z)||verge<-.22)continue
+    const thicket=smooth((Math.abs(x)-13)*.18)
+    const edge=smooth((verge+.28)*.87)
+    const arena=smooth((hypot(x,z+34)-9)/4.5)
+    const lush=noise(x*.38,z*.38)
+    if(rand()>.62+lush*.55+thicket*.42||(!arena&&rand()<.77))continue
+    const h=(.13+.28*lush+.17*rand()+.39*thicket)*(.28+.72*edge)*(.38+.62*arena)
+    const w=.44+rand()*.44+thicket*.40
+    const yaw=rand()*PI,light=.47+rand()*.26+.49*noise(x*.18,z*.27)
+    const isFlower=rand()<.036&&edge>.78&&arena>.87
+    const stems=isFlower?flowers:grass
+    const red=light*(.87+.32*rand()),blue=light*(.73+.33*rand())
+    for(let j=0;j<2;j++)stems.push([x+j*.22*sin(yaw),-.018,z+j*.24*cos(yaw),w,h*(isFlower?1.26:1),1,yaw+PI*.46*j,.16,.07*(rand()-.5),red,light,blue])
+    patch(x-.036,z+.042,w*.67,false)
+    if((thicket>.46&&rand()<.096||edge>.65&&rand()<.012)&&arena>.58){
+     const sc=.36+thicket*.73+rand()*.35
+     broad.push([x,0,z,sc,sc,sc,2*yaw,0,0,red*.72,light*.79,blue*.82])
+    }
+   }
+   // Bounded north/south bands let the frustum reject the grass behind
+   // the player. Distant blades flatten before a band is retired.
+   const mesh=instances('naga-grass',blade,grassMat,grass)
+   mesh.userData.bandZ=band*11.4-45.6
+   stage.userData.meadow.push(mesh)
+  }
+  instances('naga-flowers',blade,bloomMat,flowers)
+  instances('naga-fronds',keep(fronds()),ferns,broad)
+ }
+ return {width,depth,floor,landscape}
+})()
+
 const nagaWorld={
  halfWidth:28,
  halfDepth:53,
  gates:[],
  puddles:[],
  lanterns:[],
- floor(){
-  // Lush sunlit jungle grass + wildflowers + winding earthy moss forest trail
-  const map=texture(512,512,(c,w,h)=>{
-   const rnd=seeded(1107)
-   const g=c.createLinearGradient(0,0,0,h)
-   g.addColorStop(0,'#2f6c2e');g.addColorStop(.5,'#3d8237');g.addColorStop(1,'#2c642b')
-   c.fillStyle=g;c.fillRect(0,0,w,h)
-   // Dappled sunlit grass & rich moss patches
-   for(let i=0;i<2200;i++){
-    const x=rnd()*w,y=rnd()*h,rx=4+rnd()*26,ry=2+rnd()*12
-    c.fillStyle=i%3===0?'rgba(116,184,74,.24)':i%3===1?'rgba(32,78,34,.28)':'rgba(156,214,96,.16)'
-    c.beginPath();c.ellipse(x,y,rx,ry,rnd()*PI,0,TAU);c.fill()
-   }
-   // Natural winding earthy forest dirt path down center
-   c.strokeStyle='rgba(122,94,58,.46)';c.lineWidth=74;c.lineCap='round'
-   c.beginPath();c.moveTo(w*.5,0)
-   for(let y=0;y<=h;y+=32)c.lineTo(w*.5+sin(y*.022)*26,y)
-   c.stroke()
-   c.strokeStyle='rgba(148,118,74,.32)';c.lineWidth=42;c.stroke()
-   // Tiny forest wildflowers & sunlit grass blades
-   for(let i=0;i<420;i++){
-    const x=rnd()*w,y=rnd()*h
-    c.fillStyle=i%5===0?'rgba(255,236,120,.55)':i%7===0?'rgba(255,158,186,.45)':'rgba(164,232,112,.38)'
-    c.fillRect(x,y,2,4)
-   }
-  })
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(4,7)
-  map.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy())
-  stage.userData.stoneTextures=[map]
-  return new T.MeshStandardMaterial({map,bumpMap:grain,bumpScale:.045,roughness:.88,metalness:.03,color:0xdaf5cc})
- },
+ floor:nagaGrove.floor,
  build(land,rand){
   this.gates=[];this.puddles=[];this.lanterns=[]
   // Open sunlit jungle daylight atmosphere + 360° azure sky dome with golden sun & soft white clouds
   scene.background=new T.Color(0x54b2ec)
-  scene.fog.color.set(0x9bd6cf);scene.fog.density=.0052
+  scene.fog.color.set(0x9dbfbc);scene.fog.density=.0138
   const skyMap=texture(512,256,(c,w,h)=>{
    const g=c.createLinearGradient(0,0,0,h)
    g.addColorStop(0,'#1764b8');g.addColorStop(.32,'#3f9be0');g.addColorStop(.54,'#93dcf7');g.addColorStop(.66,'#e3f8de');g.addColorStop(1,'#4d8c4a')
@@ -70,7 +508,7 @@ const nagaWorld={
   hemi.color.set(0xcbeeff);hemi.intensity=1.35
   fill.color.set(0xd2ffe0);fill.intensity=1.25
   veils.forEach(o=>{o.material.color.set(0x88f2b8);o.material.opacity=.018})
-  ground.scale.set(56,106,1);ground.position.set(0,0,0)
+  ground.scale.set(nagaGrove.width,nagaGrove.depth,1);ground.position.set(0,0,0)
 
   // --- 1. NATURAL JUNGLE STREAMS (Flanking outer forest valley with river pebbles & lotus pads) ---
   for(const s of [-1,1]){
@@ -89,81 +527,8 @@ const nagaWorld={
    }
   }
 
-  // --- 2. ROLLING GRASSY JUNGLE HILLS & MOSSY ROCK OUTCROPS AROUND THE OPEN VALLEY (NO WALLS!) ---
-  const hillSpots=[
-   [-34,36,16,9.5,18],[34,34,17,10.2,19],[-36,6,18,12.0,22],[36,4,17,11.5,20],
-   [-35,-24,19,13.5,22],[35,-22,18,12.8,22],[-26,-62,22,16.0,20],[26,-62,22,15.5,20],
-   [0,-72,30,19.5,22],[-24,62,20,11.0,18],[24,62,20,10.5,18]
-  ]
-  const hillMat=new T.MeshStandardMaterial({color:0x367534,roughness:.92,metalness:.02,bumpMap:grain,bumpScale:.08})
-  const hillTopMat=new T.MeshStandardMaterial({color:0x529642,roughness:.9,metalness:.02})
-  hillSpots.forEach(([hx,hz,rw,rh,rd],idx)=>{
-   const h=piece(stage,idx%2?hillMat:hillTopMat,globe,hx,-rh*.22,hz)
-   h.scale.set(rw,rh,rd)
-   h.castShadow=false
-  })
-
-  // --- 3. BATCHED LUSH JUNGLE FOREST: 52 TALL TREES + 76 BUSHES & FERNS (Low GPU Draw Calls!) ---
-  const treeCoords=[]
-  // Dense natural tree lines flanking both sides of the open clearing & hills
-  for(let z=-48;z<=46;z+=6.2){
-   for(const s of [-1,1]){
-    const tx=s*(21.8+rand()*9.5),tz=z+(rand()-.5)*3.2
-    const sc=.85+rand()*.68
-    treeCoords.push([tx,0,tz,sc])
-   }
-  }
-  // Scenic sacred trees framing the open mountain horizon behind Boss Glade (z = -50..-58)
-  for(let k=-4;k<=4;k++){
-   if(Math.abs(k)<1)continue
-   treeCoords.push([k*5.6+(rand()-.5)*1.5,0,-52-rand()*7,.95+rand()*.65])
-  }
-  // A few sunlit guardian trees inside the outer edges of the clearing (never blocking combat or paths!)
-  for(const [tx,tz,sc] of [[-17.5,35,1.05],[17.5,35,1.1],[-17.8,2,1.15],[17.8,2,1.05],[-17.5,-28,1.2],[17.5,-28,1.15]]){
-   treeCoords.push([tx,0,tz,sc])
-  }
-
-  const trunkGeo=new T.CylinderGeometry(.32,.56,5.2,7)
-  const trunkMat=new T.MeshStandardMaterial({color:0x593d28,roughness:.92,metalness:.02})
-  const canopyMat1=new T.MeshStandardMaterial({color:0x246b2c,roughness:.84,metalness:.02})
-  const canopyMat2=new T.MeshStandardMaterial({color:0x3f9638,roughness:.82,metalness:.02})
-  const canopyMat3=new T.MeshStandardMaterial({color:0x66b846,roughness:.8,metalness:.02})
-  const tCount=treeCoords.length
-  const trunks=new T.InstancedMesh(trunkGeo,trunkMat,tCount)
-  const crownLow=new T.InstancedMesh(rock,canopyMat1,tCount)
-  const crownMid=new T.InstancedMesh(rock,canopyMat2,tCount)
-  const crownTop=new T.InstancedMesh(rock,canopyMat3,tCount)
-  trunks.castShadow=!handheld;trunks.receiveShadow=true
-  crownLow.castShadow=!handheld;crownMid.receiveShadow=true
-  const m=new T.Object3D()
-  treeCoords.forEach(([x,y,z,sc],i)=>{
-   m.position.set(x,y+2.4*sc,z);m.rotation.set((rand()-.5)*.08,rand()*TAU,(rand()-.5)*.08);m.scale.set(sc,sc,sc);m.updateMatrix()
-   trunks.setMatrixAt(i,m.matrix)
-   m.position.set(x+(rand()-.5)*.4,y+5.1*sc,z+(rand()-.5)*.4);m.scale.set(2.5*sc,1.65*sc,2.5*sc);m.updateMatrix()
-   crownLow.setMatrixAt(i,m.matrix)
-   m.position.set(x+(rand()-.5)*.5,y+6.3*sc,z+(rand()-.5)*.5);m.scale.set(1.95*sc,1.45*sc,1.95*sc);m.updateMatrix()
-   crownMid.setMatrixAt(i,m.matrix)
-   m.position.set(x,y+7.3*sc,z);m.scale.set(1.25*sc,1.05*sc,1.25*sc);m.updateMatrix()
-   crownTop.setMatrixAt(i,m.matrix)
-  })
-  stage.add(trunks,crownLow,crownMid,crownTop)
-
-  // Lush Forest Bushes, Ferns & Wildflower Shrubs (Instanced)
-  const bushCount=handheld?48:76
-  const bushes=new T.InstancedMesh(rock,canopyMat2,bushCount)
-  const bushFlowers=new T.InstancedMesh(globe,new T.MeshStandardMaterial({color:0xf7d859,roughness:.75}),Math.floor(bushCount/2))
-  for(let i=0;i<bushCount;i++){
-   const side=i%2?1:-1
-   const bx=side*(16.2+rand()*9.5),bz=-48+rand()*96
-   const bs=.75+rand()*1.1
-   m.position.set(bx,bs*.42,bz);m.rotation.set(0,rand()*TAU,0);m.scale.set(bs*1.35,bs*.82,bs*1.25);m.updateMatrix()
-   bushes.setMatrixAt(i,m.matrix)
-   if(i%2===0){
-    m.position.set(bx+(rand()-.5)*.5,bs*.88,bz+(rand()-.5)*.5);m.scale.setScalar(.18+rand()*.12);m.updateMatrix()
-    bushFlowers.setMatrixAt(i/2,m.matrix)
-   }
-  }
-  stage.add(bushes,bushFlowers)
+  stage.userData.meadow=[]
+  nagaGrove.landscape()
 
   // --- 4. ZONE 3 SACRED NAGIN JUNGLE GLADE (z = -34): Open-air mossy standing stones & flowers ---
   for(let i=0;i<14;i++){
@@ -204,6 +569,9 @@ const nagaWorld={
   }
  },
  weather(){
+  const life=stage.userData
+  life.groveWind.value=t
+  for(const strip of life.meadow)strip.visible=Math.abs(cam.position.z-strip.userData.bandZ)<37
   // Floating golden-green sunlit forest fireflies & drifting leaves
   if(arenaEmbers&&arenaEmbers.pts){
    arenaEmbers.pts.material.color.setHex(0xb8ff78)
