@@ -433,7 +433,11 @@ function loadStage(index){
  if(!title)landscape(land,ice,lava,edge,lantern,rand)
  if(ice)box(land,'#233b61',0,-1.4,0,80,.08,80)
  }
- if(index>=0&&index<5)horizon(land,index,rand)
+ if(index>=0&&index<5){
+  const first=land.children.length
+  horizon(land,index,rand)
+  if(index<3)for(const o of land.children.slice(first))o.userData.earlyBackdrop=true
+ }
  // Nagin Van builds its own banks and ridges. The generic plinth would cover its river and trail.
  if(index!==5&&index!==10&&index!==11){
   const isDwarpal=index===3,isSnow=index===1,isBlood=index===9,isMount=index===7||index===8
@@ -445,11 +449,14 @@ function loadStage(index){
   const rockColor=isSnow?0x4c6887:isDwarpal?0x2c1e30:isBlood?0x421b25:isMount?0x403e4f:isLavaStage?0x3d2228:0x3f2d2e
   const hw=isDwarpal?13.2:width/2,hd=isDwarpal?12.4:depth/2,cz=isDwarpal?-2:0
   // 280x280 high-detail vertex-colored terrain apron seamlessly connecting courtyard edges to distant mountains.
-  const tSeg=handheld?38:64,tGeo=new T.PlaneGeometry(280,280,tSeg,tSeg)
+  const early=index>=0&&index<3
+  const tSeg=early?(handheld?76:100):(handheld?38:64),tGeo=new T.PlaneGeometry(280,280,tSeg,tSeg)
   tGeo.rotateX(-PI/2)
   const pos=tGeo.attributes.position
   const colArr=new Float32Array(pos.count*3)
   const cLow=new T.Color(valleyColor),cMid=new T.Color(terrColor),cHi=new T.Color(ridgeColor),cTmp=new T.Color()
+  const terrainNoise=early?earlyChapterScenery.field(281+index):null
+  if(early){const palette=earlyChapterScenery.themes[index].ridge;cLow.set(palette[0]);cMid.set(palette[1]);cHi.set(palette[2])}
   for(let i=0;i<pos.count;i++){
    const vx=pos.getX(i),vz=pos.getZ(i)
    const dx=Math.max(0,Math.abs(vx)-hw),dz=Math.max(0,Math.abs(vz-cz)-hd)
@@ -475,10 +482,15 @@ function loadStage(index){
      y=inFrontGate?-1.45:(-2.4*(1-rim)+baseEdge*rim+hill*(7.2+wave*1.45)+rim*sin(vx*.28)*cos(vz*.24)*.32)
     }
    }
+   if(early&&distOut>5&&!(Math.abs(vx)<8&&Math.abs(vz)>hd&&Math.abs(vz)<hd+22)){
+    const rise=earlyChapterScenery.smooth((distOut-5)/17)
+    y+=rise*((terrainNoise(vx*.14,vz*.14)-.45)*6+(terrainNoise(vx*.36,vz*.31)-.5)*2.8)
+   }
    pos.setY(i,y)
    const hNorm=clamp((y+3.0)/11.5,0,1)
    if(hNorm<.45)cTmp.copy(cLow).lerp(cMid,hNorm/.45)
    else cTmp.copy(cMid).lerp(cHi,(hNorm-.45)/.55)
+   if(early)cTmp.multiplyScalar(.76+.45*terrainNoise(vx*.19,vz*.19)+.13*terrainNoise(vx*.52,vz*.52))
    colArr[i*3]=cTmp.r;colArr[i*3+1]=cTmp.g;colArr[i*3+2]=cTmp.b
   }
   tGeo.setAttribute('color',new T.BufferAttribute(colArr,3))
@@ -547,7 +559,7 @@ function loadStage(index){
  }else hemi.groundColor.set(0xa083ad)
  stage.userData.cameraBlocks=index<0?[]:shotSafety.build(index===9?land.children.filter(o=>!o.userData.wall):land.children)
  const batches={}
- for(let o of land.children){o.updateMatrix();(batches[o.geometry.id+'-'+o.material.id+(o.userData.bank||o.userData.wall||'')]??=[]).push(o)}
+ for(let o of land.children){if(index>=0&&index<3&&o.userData.earlyBackdrop)continue;o.updateMatrix();(batches[o.geometry.id+'-'+o.material.id+(o.userData.bank||o.userData.wall||'')]??=[]).push(o)}
  for(let arr of Object.values(batches)){
   let o=new T.InstancedMesh(arr[0].geometry,arr[0].material,arr.length)
   arr.forEach((v,i)=>o.setMatrixAt(i,v.matrix))
@@ -559,6 +571,7 @@ function loadStage(index){
   if(arr[0].userData.bank)heaven.banks[arr[0].userData.bank].push(o)
   stage.add(o)
  }
+ if(index>=0&&index<3)earlyChapterScenery.build(index,width,depth)
  flakes=new T.InstancedMesh(rock,mats[flame]??new T.MeshBasicMaterial({color:flame}),240)
  flakes.material=index===11?(mats['#ffd2a0']??=new T.MeshBasicMaterial({color:0xffd2a0})):index===10?(mats['#4dffaa']??=new T.MeshBasicMaterial({color:0x4dffaa})):index===9?(mats['#ff7042']??=new T.MeshBasicMaterial({color:0xff7042})):index>=5?(mats['#ffdb78']??=new T.MeshBasicMaterial({color:0xffdb78})):ice?mats[flame]:mats[fire]
  flakes.frustumCulled=false;stage.add(flakes)
@@ -572,6 +585,7 @@ function loadStage(index){
 }
 const dummy=new T.Object3D
 function breeze(dt,t){
+ if(place>=0&&place<3&&stage.userData.earlyChapterWind)stage.userData.earlyChapterWind.value=t
  if(place===9)bloodWorld.weather()
  if(place===11)bossRankStage.weather(dt,t)
  else if(place===10)nagaWorld.weather()
@@ -676,7 +690,8 @@ function landscape(land,ice,lava,edge,lantern,rand){
   shrine(s*(edge+6),-reach-7,3)
   for(let j=0;j<30;j++){
    let x=s*(edge+8+rand()*23),z=rand()*70-48
-   box(land,ice?0x496687:0x38293c,x,-4,z,4+rand()*7,7+rand()*18,6,rock)
+   const backdrop=box(land,ice?0x496687:0x38293c,x,-4,z,4+rand()*7,7+rand()*18,6,rock)
+   if(place>=0&&place<3)backdrop.userData.earlyBackdrop=true
   }
   for(let z=-reach+5;z<reach;z+=10){
    // Small stone gardens along the side paths.
@@ -694,6 +709,331 @@ function landscape(land,ice,lava,edge,lantern,rand){
   for(let i=0;i<edge;i+=1.5)box(land,roof,s*i,.24,reach+1,1.52,.48,.54)
  }
 }
+
+
+// Chapter 1–3 only: adapt Nagin Van's periodic noise, tapering branch meshes,
+// alpha-tested leaf sprays, wind shader and batched ground cover to each biome.
+// These are visual decorations; the original court, gates and movement bounds remain.
+const earlyChapterScenery=(()=>{
+ const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
+ // Periodic value noise for small detail and softly broken shafts of sunlight.
+ function field(seed){
+  const random=seeded(seed),a=Float32Array.from({length:65536},random)
+  return (x,y)=>{
+   const u=Math.floor(x),v=Math.floor(y),i=u&255,j=(u+1)&255,k=(v&255)<<8,l=((v+1)&255)<<8
+   const dx=smooth(x-u),dy=smooth(y-v)
+   return (a[k+i]*(1-dx)+a[k+j]*dx)*(1-dy)+(a[l+i]*(1-dx)+a[l+j]*dx)*dy
+  }
+ }
+ function foliage(palette){
+  return texture(512,512,(c,w,h)=>{
+   const rand=seeded(2281)
+   const greens=palette
+   const sprays=[]
+   for(let j=0;j<69;j++){
+    const angle=j*2.4,rad=Math.sqrt((j+.2)/69)
+    const x=.5+cos(angle)*.35*rad,y=.50+sin(angle)*.35*rad
+    sprays.push({x:x*w,y:y*h,tone:clamp(Math.floor((1-y)*4.8+rand()*2.4),1,5),size:.64+rand()*.56})
+   }
+   sprays.sort((a,b)=>b.y-a.y)
+   c.lineCap='round'
+   for(const {x,y,tone,size} of sprays){
+    const length=54*size
+    c.strokeStyle='#32291e';c.lineWidth=2
+    c.beginPath();c.moveTo(256+(x-256)*.54,284+(y-284)*.54);c.lineTo(x,y);c.stroke()
+    for(let j=0;j<53;j++){
+     const u=rand()*TAU,d=length*Math.sqrt(rand()),px=x+cos(u)*d,py=y+sin(u)*d*.74
+     const a=cos(u)*.48+rand()*.88-.44,b=(6+rand()*12)*size
+     c.fillStyle=greens[clamp(tone+(py<y?1:-1)+Math.floor(rand()*3)-1,0,7)]
+     c.beginPath();c.ellipse(px,py,b,b*(.32+rand()*.26),a,0,TAU);c.fill()
+    }
+   }
+  })
+ }
+ function bark(palette){
+  const rand=seeded(491)
+  const tex=texture(256,512,(c,w,h)=>{
+   c.fillStyle=palette.bark;c.fillRect(0,0,w,h)
+   for(let i=0;i<860;i++){
+    const x=rand()*w,y=rand()*h-90,long=15+rand()*145
+    c.strokeStyle=i%2?'#231d1e68':'#b8a07d4d';c.lineWidth=.6+rand()**2*5
+    c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x+7,y+long*.28,x-7,y+long*.67,x+1,y+long);c.stroke()
+   }
+   for(let i=0;i<380;i++){
+    c.fillStyle=i%2?palette.barkFleck:'#31251f65'
+    c.beginPath();c.ellipse(rand()*w,rand()*h,rand()*6,rand()*11,rand(),0,TAU);c.fill()
+   }
+  })
+  tex.wrapS=tex.wrapT=T.RepeatWrapping
+  return tex
+ }
+ // A reusable forked trunk, with a continuous taper from buttress to crown.
+ function treeForm(seed){
+  const rand=seeded(seed),p=[],uv=[],color=[],index=[],sprays=[]
+  function limb(path,sides){
+   const base=p.length/3,b=new V(),n=new V(),tangent=new V(),aux=new V(0,0,1)
+   let dist=0
+   for(let j=0;j<path.length;j++){
+    const [x,y,z,radius]=path[j],prev=path[Math.max(0,j-1)],next=path[Math.min(j+1,path.length-1)]
+    dist+=hypot(x-prev[0],y-prev[1],z-prev[2])
+    tangent.set(next[0]-prev[0],next[1]-prev[1],next[2]-prev[2]).normalize()
+    if(!j&&Math.abs(tangent.z)>.82)aux.set(1,0,0)
+    n.crossVectors(tangent,aux).normalize();b.crossVectors(tangent,n).normalize()
+    aux.copy(b).negate()
+    for(let k=0;k<=sides;k++){
+     const a=TAU*k/sides,rad=radius*(1+.08*cos(3*a+y*.5)+.065*sin(a*5))
+     const u=cos(a)*rad,v=sin(a)*rad
+     p.push(x+n.x*u+b.x*v,y+n.y*u+b.y*v,z+n.z*u+b.z*v)
+     uv.push(k/sides,dist*.46)
+     const light=.56+.44*smooth(y/2)+.09*cos(4*a)
+     color.push(light,light+(y<.85?.16:0),light*.92)
+     if(j&&k){
+      const i=base+j*(sides+1)+k,d=i-sides-1
+      index.push(d-1,d,i-1,d,i,i-1)
+     }
+    }
+   }
+  }
+  const lean=rand()-.5
+  limb([[0,-.23,0,.87],[0,.38,0,.58],[.08,1.65,-.08,.43],[lean*.6,3.55,.18,.38],[lean,5.3,.05,.28],[lean*2,6.4,-.2,.19],[lean*2+.17,8,-.32,.065]],9)
+  for(let k=0;k<5;k++){
+   const a=k*TAU/5+rand()*.44,x=cos(a),z=sin(a)
+   limb([[.14*x,1.24,.14*z,.24],[.61*x,.28,.61*z,.26],[1.35*x,.06,1.35*z,.14],[1.86*x,-.08,1.86*z,.04]],4)
+  }
+  for(let k=0;k<8;k++){
+   const a=2.4*k+rand()*.44,l=2.15+rand()*.86-k*.105
+   const x=l*cos(a),z=l*sin(a),h=3.35+k*.43,dx=lean*(.55+k*.13),y=h+1.57+rand()*.52
+   limb([[dx,h,.06,.19-k*.009],[dx+.42*x,h+.52,.48*z,.15],[dx+.82*x,y-.88,.81*z,.104],[dx+x,y,z,.043]],5)
+   const x2=dx+.87*x-.42*z,z2=.88*z+.42*x
+   limb([[dx+.41*x,h+.52,.47*z,.122],[x2,y-.57,z2,.066],[x2-.1*z,y+.15,z2+.1*x,.023]],4)
+   sprays.push([dx+x,y,z,1.28+rand()*.5],[x2,y-.05,z2,1.14+rand()*.38])
+  }
+  sprays.push([lean*2,8.15,-.32,2.1],[lean,7.5,.22,2.35],[lean,6.45,0,2.28])
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  geo.setIndex(index);geo.computeVertexNormals()
+  return {geo,sprays}
+ }
+ // Shared cutout coverage, opaque depth writes and flexible tips. No
+ // transparent sorting and no per-frame changes to instance buffers.
+ function leaves(map,wind,move,grass=false){
+  const mat=new T.MeshBasicMaterial({map,side:T.DoubleSide,alphaTest:grass?.32:.43})
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.groveTime=wind
+   shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    vec4 world=instanceMatrix*vec4(transformed,1.);
+    vec2 root=instanceMatrix[3].xz;
+    float phase=dot(root,vec2(.82,.45))+groveTime*1.72;
+    float sway=sin(phase)+.36*sin(phase*1.84+root.y);
+    world.x+=sway*${move.toFixed(3)}*uv.y*uv.y;
+    world.z+=sway*${(move*.42).toFixed(3)}*uv.y;
+    ${grass?'world.y=mix(instanceMatrix[3].y,world.y,1.-smoothstep(17.,30.,distance(root,cameraPosition.xz)));':''}
+    vec4 mvPosition=modelViewMatrix*world;
+    gl_Position=projectionMatrix*mvPosition;`)
+  }
+  mat.customProgramCacheKey=()=> 'earlyChapterScenery_'+move+(grass?'_floor':'')
+  return mat
+ }
+ function meadow(palette){
+  return texture(256,192,(c,w,h)=>{
+   const rand=seeded(619)
+   const base=palette.grassBase
+   const tips=palette.grassTips
+   for(let i=0;i<77;i++){
+    const root=24+rand()*204,falloff=1-.67*Math.abs(root-128)/128
+    const x=root+(rand()-.56)*61+(root-128)*.14
+    const y=h-(.27+.71*rand())*falloff*h,thick=2+rand()*4.4
+    const shade=c.createLinearGradient(0,h,0,y)
+    shade.addColorStop(0,base[i%4]);shade.addColorStop(.54,palette.grassMid)
+    shade.addColorStop(1,tips[Math.floor(rand()*5)])
+    c.fillStyle=shade
+    c.beginPath();c.moveTo(root-thick/2,h)
+    c.quadraticCurveTo(root-thick*.4,(y+h)*.5,x,y)
+    c.quadraticCurveTo(root+thick*.84,(y+h)*.5,root+thick/2,h)
+    c.fill()
+   }
+  })
+ }
+
+ const themes=[
+  {name:'autumn',foliage:['#502522','#743525','#a34b25','#b9652c','#d98439','#edaa4f','#f4bc63','#ffd28a'],bark:'#67504a',barkFleck:'#bb936344',grassBase:['#48332a','#5f402c','#67492b','#73552e'],grassMid:'#987043',grassTips:['#c09758','#cda56b','#d7b97f','#dbbf88','#e0a66d'],floor:[.79,.66,.52],ridge:[0x332731,0x765345,0x9c7861],fog:0x9a685c,key:0xffdfbd,hemi:0xd5d6ec,fill:0xffd8b9,mist:0xeab795},
+  {name:'snow',foliage:['#344657','#496272','#647f8d','#7e9bac','#a7c0ce','#bed5df','#dcebf2','#eff6fb'],bark:'#647483',barkFleck:'#e3eff088',grassBase:['#708b9d','#8297a4','#7c8999','#abbfc9'],grassMid:'#c1d4df',grassTips:['#d5e5ee','#ecf6fc','#b8ccd7','#f1f8ff','#e2eef5'],floor:[.69,.79,.93],ridge:[0x263b55,0x6e8da9,0xc1d7e7],fog:0x708bab,key:0xd4edff,hemi:0xc4e4ff,fill:0xe6eaff,mist:0xaacde9},
+  {name:'lava',foliage:['#251b24','#45252a','#5f2e27','#864326','#ac4b25','#bc622e','#d88443','#e5a063'],bark:'#38292c',barkFleck:'#a45a3044',grassBase:['#36272a','#48302d','#5e3b32','#654033'],grassMid:'#8f5033',grassTips:['#b77245','#c28852','#ad5a37','#ce995e','#8d5b46'],floor:[.67,.49,.43],ridge:[0x241520,0x56332e,0x885044],fog:0x85504a,key:0xffb87d,hemi:0xc3a7b3,fill:0xffbca2,mist:0xef8c60}
+ ]
+ function floorDetail(theme,keep){
+  const noise=field(5121),rand=seeded(716+place),base=theme.floor
+  const map=keep(texture(512,512,(c,w,h)=>{
+   const im=c.createImageData(w,h),p=im.data
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const x=i/w*16,z=j/h*16,n=noise(x*.9,z*.9),fine=noise(x*3,z*3),fleck=rand()-.5
+    const shade=.68+.38*n+.17*fine+.19*fleck
+    const k=(j*w+i)*4
+    p[k]=255*base[0]*shade;p[k+1]=255*base[1]*shade;p[k+2]=255*base[2]*shade;p[k+3]=255
+   }
+   c.putImageData(im,0,0)
+   for(let i=0;i<3200;i++){
+    const x=rand()*w,y=rand()*h,a=rand()*TAU
+    c.strokeStyle=i%3?'#322a254b':'#ffffff55';c.lineWidth=.7+rand()*.9
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+cos(a)*(1+rand()*6),y+sin(a)*(1+rand()*4));c.stroke()
+   }
+  }))
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=Math.min(4,r.capabilities.getMaxAnisotropy())
+  // Keep the Chapter 1–3 original stone/ice/obsidian paving and its relief map.
+  // Nagin Van uses an independent detail sample over its large-scale ground map.
+  const mat=ground.material
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.earlyGroundDetail={value:map}
+   shader.fragmentShader='uniform sampler2D earlyGroundDetail;\n'+shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.rgb *= mix(vec3(1.), texture2D(earlyGroundDetail,vMapUv*vec2(7.,10.)).rgb, .38);\n#endif')
+  }
+  mat.customProgramCacheKey=()=> 'earlyChapterGround_'+theme.name
+  mat.needsUpdate=true
+ }
+ function build(index,width,depth){
+  const theme=themes[index],rand=seeded(117902+index),wind={value:0},owned=new Set()
+  const keep=o=>{owned.add(o);return o}
+  stage.addEventListener('removed',()=>{for(const o of owned)o.dispose();owned.clear()})
+  stage.userData.earlyChapterWind=wind
+  floorDetail(theme,keep)
+  // Chapter 11's balanced key/hemisphere/fill setup, with biome-specific colors.
+  scene.fog.color.set(theme.fog);scene.fog.density=index===1?.0148:.016
+  light.color.set(theme.key);light.intensity=index===1?3.5:3.95
+  hemi.color.set(theme.hemi);hemi.intensity=1.35
+  fill.color.set(theme.fill);fill.intensity=1.25
+  veils.forEach(o=>{o.material.color.set(theme.mist);o.material.opacity=.021})
+  const previousEmberColor=arenaEmbers.pts.material.color.clone()
+  stage.addEventListener('removed',()=>arenaEmbers.pts.material.color.copy(previousEmberColor))
+  arenaEmbers.pts.material.color.set(index===1?0xd8ebff:index===2?0xffa04a:0xffd18c)
+  const dummy=new T.Object3D(),tint=new T.Color()
+  function instances(name,geo,mat,list){
+   if(!list.length)return
+   const mesh=new T.InstancedMesh(geo,mat,list.length);mesh.name='early-'+theme.name+'-'+name
+   for(let i=0;i<list.length;i++){
+    const [x,y,z,sx,sy,sz,yaw,pitch,roll,r,g,b]=list[i]
+    dummy.position.set(x,y,z);dummy.rotation.set(pitch,yaw,roll,'YXZ');dummy.scale.set(sx,sy,sz)
+    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
+    if(r!==undefined)mesh.setColorAt(i,tint.setRGB(r,g,b))
+   }
+   mesh.computeBoundingSphere();stage.add(mesh);return mesh
+  }
+  function ridgeline(layer){
+   const noise=field(281+index*41+layer*77),positions=[],colors=[],uv=[],indices=[]
+   const segments=128,bands=18,base=Math.max(width,depth)/2+(layer===0?25:52)
+   const low=new T.Color(theme.ridge[0]),mid=new T.Color(theme.ridge[1]),high=new T.Color(theme.ridge[2]),tint=new T.Color()
+   for(let j=0;j<=bands;j++)for(let i=0;i<=segments;i++){
+    const a=(i%segments)*TAU/segments,u=j/bands,rad=base+u*(layer===0?38:54)
+    const x=cos(a)*rad,z=sin(a)*rad
+    const crest=.27+.73*noise(cos(a)*7.4+18,sin(a)*7.4+24)
+    const profile=Math.sin(PI*Math.pow(u,.9))**1.18
+    const detail=noise(x*.21,z*.21),gully=noise(x*.078,z*.078)
+    const y=-4+profile*((layer===0?16:24)*crest+6*gully+3*detail)
+    positions.push(x,y,z);uv.push(x*.052,z*.052)
+    const elevation=smooth((y-4)/20),snowLine=index===1?smooth((y-8+detail*5)/8):elevation
+    tint.copy(low).lerp(mid,smooth((y+5)/13)).lerp(high,snowLine*.86)
+    tint.multiplyScalar(.72+.44*detail+.15*gully)
+    colors.push(tint.r,tint.g,tint.b)
+    if(j&&i){const k=j*(segments+1)+i,m=k-segments-1;indices.push(m-1,k-1,m,m,k-1,k)}
+   }
+   const geo=keep(new T.BufferGeometry())
+   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals()
+   const material=keep(new T.MeshLambertMaterial({vertexColors:true,map:grain,side:T.DoubleSide}))
+   const mesh=new T.Mesh(geo,material);mesh.name='chapter-ridge-'+layer;stage.add(mesh)
+  }
+  ridgeline(1);ridgeline(0)
+  // Existing terrain is the source of truth for height. Raycast static scenery
+  // onto it so roots and rocks never float, including rear-facing cameras.
+  const terrain=stage.userData.surroundingTerrain,ray=new T.Raycaster(),down=new V(0,-1,0)
+  terrain.updateMatrixWorld(true)
+  const height=(x,z)=>{ray.set(new V(x,80,z),down);const hit=ray.intersectObject(terrain,false)[0];return hit?hit.point.y:-1}
+  const previous=stage.userData.trees
+  if(previous){stage.remove(previous);previous.dispose();previous.geometry.dispose();previous.material.dispose();delete stage.userData.trees}
+  const wood=keep(new T.MeshLambertMaterial({map:keep(bark(theme)),vertexColors:true,side:T.DoubleSide}))
+  const leaf=keep(leaves(keep(foliage(theme.foliage)),wind,.072))
+  const quad=keep(new T.PlaneGeometry(1,1))
+  const forms=[treeForm(114),treeForm(309)],trunks=[[],[]],tops=[],scrub=[],grass=[],stone=[]
+  for(const form of forms)keep(form.geo)
+  function clump(list,x,y,z,w,light,count){
+   const a=rand()*TAU
+   for(let k=0;k<count;k++){
+    const yaw=a+k*PI/count,dx=(rand()-.5)*w*.44,dz=(rand()-.5)*w*.44
+    const tilt=k===2?1.13:.18+rand()*.44,lum=light*(.84+.27*rand())
+    list.push([x+dx,y+w*(k*.105-.12),z+dz,w*2.23,w*(1.42+rand()*.63),1,yaw,tilt,(rand()-.5)*.62,lum,lum,lum])
+   }
+  }
+  const hw=width/2,hd=depth/2,flakesOfEarth=[]
+  function tree(x,z,sc,variant){
+   const y=height(x,z)-.09,a=rand()*TAU
+   trunks[variant].push([x,y,z,sc,sc,sc,a,0,0])
+   // Snow carries frosted branches; lava has mostly bare, scorched branches.
+   for(const [dx,h,dz,w] of forms[variant].sprays){
+    if(index===2&&rand()<.78)continue
+    const px=x+(dx*cos(a)+dz*sin(a))*sc,pz=z+(dz*cos(a)-dx*sin(a))*sc
+    clump(tops,px,y+h*sc,pz,w*sc*(index===2?.64:1),(.58+.42*smooth((h-3.8)/4.4)),index===2?1:2)
+   }
+  }
+  for(const side of [-1,1]){
+   for(let k=0;k<9;k++){
+    const z=-hd+3+k*(depth-6)/8+(rand()-.5)*1.1
+    tree(side*(hw+4.4+rand()*2.6),z,(index===2?.65:.88)+rand()*.47,k%2)
+   }
+   for(let k=0;k<13;k++){
+    const z=(rand()-.5)*(depth+33),x=side*(hw+13+rand()*12)
+    tree(x,z,.61+rand()*.63,k%2)
+   }
+   for(let k=0;k<33;k++){
+    const z=(rand()-.5)*(depth+2),x=side*(hw+1.6+rand()*5.7),w=.38+rand()*.68,y=height(x,z)
+    if(index!==2||k%3===0)clump(scrub,x,y+w*.36,z,w,.7+rand()*.25,2)
+    else stone.push([x,y+.22,z,.45+w,.22+w*.38,.4+w,rand()*PI,0,.2,.8,.7,.65])
+   }
+   // Fine crossed tuft cards restricted to the edge of the playable courtyard.
+   // Neither grass nor scrub changes camera blocks, movement, gates or puzzles.
+   for(let k=0;k<240;k++){
+    const x=side*(hw-.15-rand()**2*2.2),z=(rand()-.5)*(depth-4)
+    const h=(.12+rand()*.28)*(index===1?.62:index===2?.7:1),w=.26+rand()*.42,a=rand()*PI,lum=.61+rand()*.35
+    if(index===2&&rand()<.55)continue
+    for(let j=0;j<2;j++)grass.push([x,.009,z,w,h,1,a+j*PI*.5,0,0,lum,lum,lum])
+   }
+   for(let k=0;k<210;k++){
+    const x=side*(hw-rand()**2*3.1),z=(rand()-.5)*(depth-3),a=rand()*TAU,sz=.025+rand()**2*.11
+    flakesOfEarth.push([x,.019,z,sz,sz*(index===1?1.45:.58),1,a,PI/2,0,.74+rand()*.26,.74+rand()*.23,.76+rand()*.24])
+   }
+   for(let k=0;k<50;k++){
+    const x=side*(hw+2+rand()*15),z=(rand()-.5)*(depth+16),y=height(x,z),sz=.4+rand()**2*2
+    stone.push([x,y+.17*sz,z,sz,.46*sz,.77*sz,rand()*PI,.2,.12,.84+rand()*.16,.84,.84])
+   }
+  }
+  for(let k=0;k<forms.length;k++)instances('trunks',forms[k].geo,wood,trunks[k])
+  instances('crowns',quad,leaf,tops);instances('shrubs',quad,leaf,scrub)
+  const grassMat=keep(leaves(keep(meadow(theme)),wind,.037,true))
+  instances('ground-cover',keep(new T.PlaneGeometry(1,1).translate(0,.5,0)),grassMat,grass)
+  const stoneMat=keep(new T.MeshStandardMaterial({color:theme.ridge[1],roughness:.96,map:grain}))
+  instances('grounded-rocks',keep(new T.IcosahedronGeometry(1,1)),stoneMat,stone)
+  const litterMat=keep(new T.MeshBasicMaterial({color:index===1?0xc9dceb:index===2?0x8f4e35:0xc48b51,side:T.DoubleSide}))
+  instances('edge-litter',keep(new T.CircleGeometry(1,5)),litterMat,flakesOfEarth)
+  // Lava runs only beyond the side fences; preserve the original combat floor.
+  if(index===2){
+   const p=[],ix=[],uv=[],mat=keep(new T.MeshStandardMaterial({color:0xc2471d,emissive:0xff510a,emissiveIntensity:.9,roughness:.83,side:T.DoubleSide}))
+   for(const side of [-1,1]){
+    const start=p.length/3
+    for(let i=0;i<=48;i++){
+     const z=-hd-1+i*(depth+2)/48,center=side*(hw+8+1.9*sin(z*.21)+.7*sin(z*.6))
+     for(let j=0;j<3;j++){
+      const x=center+(j-1)*(.6+.28*cos(z*.5));p.push(x,height(x,z)+.08,z);uv.push(j/2,i/48)
+     }
+     if(i)for(let j=0;j<2;j++){const k=start+i*3+j;ix.push(k-3,k,k-2,k-2,k,k+1)}
+    }
+   }
+   const geo=keep(new T.BufferGeometry());geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);geo.computeVertexNormals()
+   const lava=new T.Mesh(geo,mat);lava.name='chapter-lava-runnels';stage.add(lava)
+  }
+  // The existing 360-degree sky is kept. Layered, cool/warm distant terrain
+  // is enhanced via the original apron mesh rather than a second floating slab.
+ }
+ return {build,themes,field,smooth}
+})()
 
 // Fixed north-up overview with the same aspect ratio as the walkable court.
 const locator=$('locator').getContext('2d')
