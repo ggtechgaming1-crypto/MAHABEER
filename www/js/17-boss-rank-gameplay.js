@@ -242,15 +242,19 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   hudEl.hidden=false
   for(const id of ['mission','chapter','status','boss']){const el=$(id);if(el)el.style.visibility='hidden'}
 
+  mountReticle()
+  mountAimSwitchButton()
+ }
+
+ function mountReticle(){
+  ensureStyles()
   if(!reticleEl){
    reticleEl=document.createElement('div')
    reticleEl.id='brAimReticle'
-   reticleEl.setAttribute("aria-hidden","true")
+   reticleEl.setAttribute('aria-hidden','true')
+   reticleEl.hidden=true
    document.body.appendChild(reticleEl)
   }
-  reticleEl.hidden=false
-
-  mountAimSwitchButton()
  }
 
  function mountAimSwitchButton(){
@@ -310,29 +314,27 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   if(sunBtn)sunBtn.classList.toggle('br-spear-glow',st.active&&st.phase==='shield')
  }
 
+ function hideAimReticle(){if(reticleEl)reticleEl.hidden=true}
+ // Project after the final gameplay camera transform, for both Story and Rank.
  function updateReticle(){
-  if(!reticleEl)return
-  if(!st.active||st.finished||state!=='play'||story.active){
-   reticleEl.hidden=true
-   return
+  if(state!=='play'||st.intro||story.active||defeat.active||agni.active||film.active||grabMove.active||prayer.active||rain.casting||(place===11&&(!st.active||st.finished))){
+   hideAimReticle();return
   }
   const target=getAimTarget()
-  if(!target||!target.worldPos){
-   reticleEl.hidden=true
-   return
-  }
-  _v2.copy(target.worldPos).project(cam)
-  if(_v2.z>1){reticleEl.hidden=true;return}
-  const sx=(_v2.x*.5+.5)*innerWidth
-  const sy=(-_v2.y*.5+.5)*innerHeight
+  if(!target||target.root?.visible===false){hideAimReticle();return}
+  mountReticle()
+  if(target.worldPos)_v2.copy(target.worldPos)
+  else if(target.head?.getWorldPosition)target.head.getWorldPosition(_v2)
+  else _v2.copy(target.p).add(new V(0,(target.boss?2.65:1.65)+(target.body?.position.y||0),0))
+  _v2.project(cam)
+  if(!Number.isFinite(_v2.x)||_v2.z>1||_v2.z< -1||Math.abs(_v2.x)>1||Math.abs(_v2.y)>1){hideAimReticle();return}
   reticleEl.hidden=false
-  reticleEl.style.left=sx.toFixed(1)+'px'
-  reticleEl.style.top=sy.toFixed(1)+'px'
+  reticleEl.style.left=((_v2.x*.5+.5)*innerWidth).toFixed(1)+'px'
+  reticleEl.style.top=((-_v2.y*.5+.5)*innerHeight).toFixed(1)+'px'
   const drawing=!!(typeof archery!=='undefined'&&(archery.drawing||archery.follow>0))
   reticleEl.classList.toggle('drawing',drawing)
   reticleEl.classList.toggle('shield',target.partKey==='shield')
   reticleEl.classList.toggle('head',target.partKey==='head')
-
  }
 
  function cycleAimTarget(){
@@ -607,7 +609,6 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   syncProxyPositions()
   checkBossAttackDamage()
   updateHUD()
-  updateReticle()
  }
 
  function clear(){
@@ -632,12 +633,13 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   }else if(switchBtn){
    switchBtn.hidden=true
   }
+  updateReticle()
  }
 
  return {
   state:st,
   start,tick,clear,onHit,
-  getAimTarget,cycleAimTarget,syncSwitchButtonVisibility,clearStoryTarget:()=>{storyTarget=null},
+  getAimTarget,cycleAimTarget,syncSwitchButtonVisibility,hideAimReticle,clearStoryTarget:()=>{storyTarget=null;hideAimReticle()},
   HAND_KEYS,LABELS,HAND_MAX_HP
  }
 })()

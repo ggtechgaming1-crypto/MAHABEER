@@ -143,6 +143,7 @@ function menu(mode){
  else if(mode==='play'&&state==='pause')film.pause(false)
  else if(mode!=='play')film.finish()
  state=mode;clearControls();grabMove.hud()
+ if(typeof bossRankPlay!=='undefined'&&mode!=='play')bossRankPlay.hideAimReticle()
  if(mode!=='play')music(0)
  $('panel').classList.toggle('victory',mode=='win')
  let play=state=='play',title=state=='title',help=state=='guide',gift=state=='gift',pause=state=='pause'
@@ -1484,7 +1485,7 @@ function labels(){
   if(e.type==='bossRankPart')continue
   let [x,y,behind]=project(e.p,(e.boss?5:e.heavy?3.64:3.01)+e.body.position.y)
   let outside=behind||x<12||x>innerWidth-12||y<0||y>innerHeight
-  e.lock.visible=!agni.active&&!story.active&&e===(archery.pending?.target||(archery.spoken&&archery.focus)||enemies[0])
+  e.lock.visible=false // selected enemy now uses the same compact aim dot as Rank Boss
   e.label.hidden=outside||e.boss;e.marker.hidden=!outside||e.wind>0||cinematic()
   if(outside){
    if(behind){x=innerWidth-x;y=innerHeight}
@@ -1662,15 +1663,20 @@ function camera(dt){
  const attacking=state==='play'&&!story.active&&!film.active&&!agni.active&&!rain.casting&&
   (swing>0||arsenal.wait>0||thunder.age<.84)
  attackZoom+=((attacking?1:0)-attackZoom)*(1-Math.exp(-dt*(attacking?10.5:4.6)))
- // Open-world gentle auto-follow: when moving (and not manually dragging camera), softly align behind character.
- if(place!==11&&state==='play'&&!cinematic()&&orbit.id===null&&!archery.drawing&&!arsenal.held){
-  const spd=hypot(moveVel.x,moveVel.z),locked=nearest()
-  if(locked||spd>2.0){
-   const diff=Math.atan2(sin(hero.body.rotation.y-orbit.yaw),cos(hero.body.rotation.y-orbit.yaw))
-   // While locked, follow the selected enemy even at rest; manual camera
-   // drag remains available, and free exploration keeps its old follow.
-   if(locked||Math.abs(diff)<2.15)orbit.yaw+=diff*(1-Math.exp(-dt*(locked?5.6:1.85)))
-  }
+ // Recenter on the hero's back even at rest and after a 180-degree turn.
+ // A lost touch capture must never leave the camera permanently in manual mode.
+ if(orbit.id!==null&&!r.domElement.hasPointerCapture(orbit.id))orbit.id=null
+ const manualOrbit=orbit.id!==null||keys.KeyQ||keys.KeyE
+ const normalFollow=place!==11&&state==='play'&&!cinematic()&&!puzzle.active&&arrival<=0
+ const locked=normalFollow?nearest():null
+ if(normalFollow&&!manualOrbit){
+  const diff=Math.atan2(sin(hero.body.rotation.y-orbit.yaw),cos(hero.body.rotation.y-orbit.yaw))
+  // In free exploration, avoid feedback when steering camera-relative sideways
+  // or backwards. Once the stick is released, recenter regardless of speed.
+  const moving=Math.abs(jx)+Math.abs(jz)>.08||keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight
+  if(locked||!moving||Math.abs(diff)<.5)orbit.yaw+=diff*(1-Math.exp(-dt*10))
+  orbit.pitch*=Math.exp(-dt*8)
+  if(Math.abs(orbit.pitch)<.001)orbit.pitch=0
  }
  const stageScale=place==2||place===3&&wave===3?1.16:1
  // Slightly further back & slightly higher open-world third-person framing; pushes forward on any attack.
@@ -1706,7 +1712,21 @@ function camera(dt){
  else if(place===9&&wave===3&&enemies.some(e=>e.type==='raktabeej')&&!film.active&&!rain.casting)chapterTen.camera()
  else if((place===7&&wave===3||place===8&&wave===5)&&enemies.length&&!film.active&&!rain.casting)kaal.duelCamera(enemies[0].p)
  else if(place===11&&typeof bossRankStage!=='undefined'&&!film.active&&!rain.casting)bossRankStage.camera(dt)
- else if(!film.active&&!rain.casting&&arrival<=0&&!(place===3&&abyss.locked))orbit.camera()
+ else if(!film.active&&!rain.casting&&arrival<=0&&!(place===3&&abyss.locked)){
+  if(normalFollow&&locked){
+   // Anchor behind Veer, not the old midpoint between Veer and an enemy.
+   // This prevents a close enemy or a turn from moving the camera in front.
+   const anchor=p.clone()
+   const back=new V(sin(orbit.yaw),0,cos(orbit.yaw))
+   const side=new V(cos(orbit.yaw),0,-sin(orbit.yaw))
+   const dist=p.distanceTo(locked.p)
+   cam.position.copy(anchor).addScaledVector(back,baseDist).addScaledVector(side,.42+impX)
+   cam.position.y=baseH+impY+Math.sin(orbit.pitch)*baseDist
+   const look=anchor.clone().addScaledVector(back,-clamp(dist*.5,1.1,lookAhead))
+   look.y=lookY+Math.sin(orbit.pitch)*2
+   cam.lookAt(look)
+  }else orbit.camera()
+ }
  if(!story.active&&!film.active&&!rain.casting&&!puzzle.active&&!abyss.locked)archery.camera(dt)
  else if(archery.zoom){archery.zoom=0;$('hud').classList.remove('aiming')}
  if(!story.active)rain.camera()
@@ -1749,6 +1769,13 @@ function camera(dt){
   }else{
    const blend=1-Math.exp(-dt*(orbit.id!==null?22:10.5))
    camSmoothPos.lerp(targetPos,blend);camSmoothLook.lerp(targetLook,blend)
+  }
+  // Do not lerp straight through the hero on a rapid target change.
+  if(normalFollow&&locked&&!manualOrbit&&!archery.zoom&&!windArt?.blend&&!rain.view&&!attackShot()){
+   const back=new V(sin(hero.body.rotation.y),0,cos(hero.body.rotation.y))
+   const desiredRear=targetPos.clone().sub(p).dot(back)
+   const smoothRear=camSmoothPos.clone().sub(p).dot(back)
+   if(desiredRear>1&&smoothRear<.65){camSmoothPos.copy(targetPos);camSmoothLook.copy(targetLook)}
   }
   cam.position.copy(camSmoothPos);cam.lookAt(camSmoothLook)
  }else{camSmoothPos=camSmoothLook=null}
