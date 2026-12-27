@@ -1115,7 +1115,7 @@ const mahaveerV10 = (() => {
        + .34*(deltLat+bicep+brachio));
      colors.push(ao,ao*.995,ao*.990);
 
-     const wWrist=smooth(-.751,-.823,y);
+     const wWrist=smooth(-.735,-.803,y);
      // Anchor the inner cap under the armhole. The outer deltoid is free to rotate.
      const clavicle=(1-smooth(.022,.23,v))*(.28+.68*med);
      skinIdx.push(0, 1, 2, 3);
@@ -1143,6 +1143,15 @@ const mahaveerV10 = (() => {
     aN.fromBufferAttribute(n,a);bN.fromBufferAttribute(n,b);aN.add(bN).normalize();
     n.setXYZ(a,aN.x,aN.y,aN.z);n.setXYZ(b,aN.x,aN.y,aN.z);
    }
+   // Match the hand's elliptic surface normals at the flexion crease.
+   for(let i=0;i<n.count;i++){
+    const y=pos[3*i+1];
+    if(y>-.770)continue;
+    aN.fromBufferAttribute(n,i);
+    bN.set(pos[3*i],.001,pos[3*i+2]*1.92).normalize();
+    aN.lerp(bN,smooth(-.77,-.80,y)).normalize();
+    n.setXYZ(i,aN.x,aN.y,aN.z);
+   }
    n.needsUpdate=true;
    return g;
   });
@@ -1159,7 +1168,7 @@ const mahaveerV10 = (() => {
    const colors=data.colors.slice();
    for(let i=0;i<pos.length;i+=3){
     const x=pos[i],y=pos[i+1],z=pos[i+2];
-    const cuff=1-.38*smooth(.005,.036,y);
+    const cuff=1-.52*smooth(-.002,.034,y);
     pos[i]=x*mirror*cuff;
     pos[i+2]=z*cuff;
     const nail=colors[i+1]>1.10;
@@ -1195,6 +1204,14 @@ const mahaveerV10 = (() => {
    const weights=data.skinWeights.slice();
    for(let i=0;i<weights.length;i+=4){let sum=weights[i]+weights[i+1]+weights[i+2]+weights[i+3];for(let j=0;j<4;j++)weights[i+j]/=sum}
    g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));g.setIndex(ix);g.computeVertexNormals();
+   const normals=g.attributes.normal,normal=new V(),radial=new V();
+   for(let i=0;i<normals.count;i++){
+    const y=pos[i*3+1];
+    if(y<-.032)continue;
+    radial.set(pos[i*3],.001,pos[i*3+2]*1.92).normalize();
+    normal.fromBufferAttribute(normals,i).lerp(radial,smooth(-.032,-.008,y)).normalize();
+    normals.setXYZ(i,normal.x,normal.y,normal.z);
+   }
    return g;
   });
   const skin=materials().bareSkin.clone();skin.vertexColors=true;skin.normalScale.set(.31,.31);skin.metalness=0;
@@ -1264,9 +1281,25 @@ const mahaveerV10 = (() => {
    const x=rig.side.set(0,1,0).applyQuaternion(weapon.quaternion).normalize();
    if((rig.mode===mode?x.dot(rig.axis):x.x)<0)x.negate();
    rig.axis.copy(x);
-   const y=rig.along.set(0,1,0).addScaledVector(x,-x.y);
-   if(y.lengthSq()<.06)y.set(0,0,1).addScaledVector(x,-x.z);
-   y.normalize();
+   // Parallel-transport palm roll across vertical. Switching the helper
+   // axis abruptly here used to flip the hand during a high cut.
+   const y=rig.along;
+   if(rig.mode===mode){
+    y.set(0,1,0).applyQuaternion(wrist.quaternion);
+    y.addScaledVector(x,-x.dot(y));
+    if(y.lengthSq()<.0001)y.set(0,0,1).addScaledVector(x,-x.z);
+    y.normalize();
+    const up=rig.back.set(0,1,0).addScaledVector(x,-x.y);
+    if(up.lengthSq()>.005){
+     up.normalize();
+     const turn=Math.atan2(x.dot(rig.center.crossVectors(y,up)),y.dot(up));
+     y.applyAxisAngle(x,clamp(turn,-dt*7,dt*7)*smooth(.015,.38,1-x.y*x.y));
+    }
+   }else{
+    y.set(0,1,0).addScaledVector(x,-x.y);
+    if(y.lengthSq()<.06)y.set(0,0,1).addScaledVector(x,-x.z);
+    y.normalize();
+   }
    rig.back.crossVectors(x,y).normalize();
    rig.orientation.setFromRotationMatrix(rig.basis.makeBasis(x,y,rig.back));
    wrist.quaternion.copy(neutral).slerp(rig.orientation,q);
