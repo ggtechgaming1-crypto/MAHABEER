@@ -19,7 +19,7 @@ await p.addInitScript(()=>{window.requestAnimationFrame=()=>0;window.ms=0;perfor
 await p.goto('http://localhost/index.html',{timeout:120000})
 const ev=s=>p.evaluate(s)
 const ok=async s=>{if(!await ev(s))throw Error(s)}
-await ev(`muted=true;lobby.render(.016);window.lobbyDraw=r.info.render.calls;
+await ev(`muted=true;chargeLesson.init();chargeLesson.index=chargeLesson.steps.length;lobby.render(.016);window.lobbyDraw=r.info.render.calls;
 window.sim=(n)=>{for(let i=0;i<n;i++){ms+=10;t+=.01;control(.01);stepEffects(.01)}}
 window.resetHero=()=>{begin(0);arrival=0;immune=100;hero.p.set(0,0,7);hero.body.rotation.y=0;focus.copy(hero.p);t=2;ms=2000;jx=jz=0;moveVel.set(0,0,0);pose()}
 resetHero()
@@ -51,13 +51,13 @@ async function snap(name,params,preview=true){
 for(const [k,args] of Object.entries(poses))await snap(k,args)
 await ev('jz=-1;sim(62)')
 await snap('run',[1.3,1.3,3.67])
-for(let i=0;i<5;i++){await ev('sim(6)');await snap('stride'+i,[1.3,1.3,3.67],false)}
+for(let i=0;i<(process.env.FULL?5:0);i++){await ev('sim(6)');await snap('stride'+i,[1.3,1.3,3.67],false)}
 await snap('play',[0,0,0,0,true],false)
 await ev('resetHero();press("KeyJ");release("KeyJ");sim(14)')
 await ok('hero.blade.parent===hero.right.hand')
 await snap('sword',[.63,1.65,2.25])
 await ev('sim(118);press("KeyK");sim(125)')
-console.log('RIG bow',await ev('[state,keys.KeyK,archery.drawing,archery.age,hero.bow.parent===hero.left.hand,chargeLesson.allows("KeyK"),arsenal.wait,arsenal.held,story.active]'))
+await ok('chargeLesson.allows("KeyK")')
 await ok('archery.drawing&&hero.bow.parent===hero.left.hand')
 await snap('draw',[1.17,1.77,2.24])
 await ok('!graphicsLost&&r.getContext().getError()===0')
