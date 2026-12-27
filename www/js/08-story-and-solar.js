@@ -1663,13 +1663,15 @@ const solar={
   this.summonGlow.scale.setScalar(summon*(.54-.24*lift+.13*charge)*(1-snap))
   if(!this.ready&&summon>.02){this.ready=true;tone(255,942,.58,.14,'sine');hiss(790,2310,.47,.12)}
   if(!this.charged&&charge>.93){this.charged=true;tone(498,1310,.33,.08);hiss(900,3980,.29,.14)}
-  if(e.boss){
+  // Rank Boss already has a physical forehead shield. Do not create the
+  // separate blue glass pane during the Sun Spear cinematic.
+  if(e.boss&&e.type!=='bossRankPart'){
    const ward=this.ward??=forgeSunWard()
    const appear=ease((a-4.16)/.58)
    ward.position.copy(aim);ward.quaternion.copy(h.body.quaternion);ward.rotateY(.67)
    ward.scale.setScalar(appear*(e.type==='warden'?1.48:1.85))
    ward.frame(this.hitDone?a-this.hitAt:-1,appear)
-  }
+  }else if(this.ward)this.ward.visible=false
   // Shorten the forward grip at point-blank range. Pull the shaft back
   // through the palm before release so the head does not pass the shield.
   const span=hand.distanceTo(aim)
@@ -1718,12 +1720,13 @@ const solar={
   if(e.type==='vajrakay')vajra.cancel(e)
   const fragments=!e.boss&&e.hp<500
   hit(e,500,'solarSpear',fragments?'solarBurst':null)
+  const rankShield=e.type==='bossRankPart'&&e.partKey==='shield'
   if(e.boss)weaponSfx.play('shieldGlass',.97)
-  weaponSfx.play('agniBoom',e.boss?.35:.72)
+  weaponSfx.play('agniBoom',rankShield?.57:e.boss?.35:.72)
   tone(115,31,.39,.35,'sine');hiss(2150,173,.32,.15)
   const flare=halo(scene,0xffa22b,aim.x,aim.y,aim.z,1)
   effect(flare,.38);effects.at(-1).travel=u=>flare.scale.setScalar(.03+6.3*(1-u)**2)
-  sparks(aim,'#ffd364',15)
+  sparks(aim,'#ffd364',rankShield?26:15)
   ripple(e.p,0xffc448,e.boss?4.8:3.9,.51);ripple(e.p,0xff8d1e,2.95,.35)
   if(e.hp>0&&!e.finishReady&&!e.shifting){
    pop(e.p,'कवच टूटा','#ffe475',e.boss?3.08:2.25)
@@ -1764,7 +1767,8 @@ const solar={
   dist=T.MathUtils.lerp(dist,launch,takeoff)
   dist=T.MathUtils.lerp(dist,impact,track)
   const angle=.53-.18*rise-.39*takeoff-.61*track
-  const pulse=this.hitDone?.096*sin(PI*clamp((a-this.hitAt)/.16,0,1)):0
+  const rankShield=e.type==='bossRankPart'&&e.partKey==='shield'
+  const pulse=this.hitDone?(rankShield?.24:.096)*sin(PI*clamp((a-this.hitAt)/(rankShield?.22:.16),0,1)):0
   cam.position.copy(mid).addScaledVector(side,dist*cos(angle)).addScaledVector(axis,dist*sin(angle))
   const parapet=place===6&&wave===1?1.6*rise*(1-track):0
   cam.position.y+=.34-.78*rise+.88*takeoff+1.03*track+pulse+parapet

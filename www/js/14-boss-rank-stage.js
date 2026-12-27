@@ -253,9 +253,69 @@ const bossRankStage=(()=>{
   return g
  }
 
+ // An old stone approach climbs the rear face of the same cliff, from the
+ // valley floor to the summit. The original arena boundary remains unchanged.
+ const stairSteps=60,stairAngle0=2.40,stairAngle1=.02
+ function stairAngle(u){return stairAngle0+(stairAngle1-stairAngle0)*u}
+ function stairRadius(u){return 13.35+5.5*u}
+ function stairPoint(u,offset,y){
+  const a=stairAngle(u),radius=stairRadius(u)+offset
+  return [radius*cos(a)*1.02,y,2.4+radius*sin(a)*.76]
+ }
+ function nearStairEntrance(x,z){
+  const a=stairPoint(0,0,0)
+  return hypot(x-a[0],z-a[2])<2.75
+ }
+ function buildSummitStairs(){
+  const positions=[],colors=[],uv=[],indices=[],rand=seeded(40812)
+  const tint=new T.Color(),stone=new T.Color(0x938071),riser=new T.Color(0x655957),wall=new T.Color(0x514744)
+  function face(a,b,c,d,base,light=1){
+   const k=positions.length/3
+   tint.copy(base).multiplyScalar(light)
+   for(const v of [a,b,c,d]){positions.push(...v);colors.push(tint.r,tint.g,tint.b);uv.push((v[0]+v[2])*.18,(v[1]+v[2])*.18)}
+   indices.push(k,k+1,k+2,k,k+2,k+3)
+  }
+  const wide=1.75,curb=.22,topY=-.025,drop=24.08/stairSteps
+  for(let i=0;i<stairSteps;i++){
+   const u=i/stairSteps,v=(i+1)/stairSteps,y=topY-i*drop,below=y-drop
+   const a=stairPoint(u,-wide,y),b=stairPoint(u,wide,y),c=stairPoint(v,wide,y),d=stairPoint(v,-wide,y)
+   // Two offset stone slabs form each tread, with shallow worn seams.
+   const split=(rand()-.5)*.46
+   const seamL=split-.026,seamR=split+.026
+   const edgeLight=.88+rand()*.16
+   face(a,stairPoint(u,seamL,y),stairPoint(v,seamL,y),d,stone,edgeLight)
+   face(stairPoint(u,seamL,y-.016),stairPoint(u,seamR,y-.016),stairPoint(v,seamR,y-.016),stairPoint(v,seamL,y-.016),riser)
+   face(stairPoint(u,seamR,y),b,c,stairPoint(v,seamR,y),stone,.92+rand()*.11)
+   // Every riser meets the next step; the outer retaining stones are
+   // continuous beneath the tread, recessed into the tapering mountain.
+   face(d,c,stairPoint(v,wide,below),stairPoint(v,-wide,below),riser,.9+rand()*.13)
+   face(b,stairPoint(u,wide,below-1.2),stairPoint(v,wide,below-1.2),c,wall,.88+rand()*.18)
+   face(a,d,stairPoint(v,-wide,below-1.2),stairPoint(u,-wide,below-1.2),wall)
+   // A small raised stone curb on the exposed side follows each step.
+   const h=y+.12
+   face(stairPoint(u,wide-curb,h),stairPoint(u,wide,h),stairPoint(v,wide,h),stairPoint(v,wide-curb,h),stone,.76)
+   face(stairPoint(u,wide-curb,y),stairPoint(u,wide-curb,h),stairPoint(v,wide-curb,h),stairPoint(v,wide-curb,y),riser)
+   face(stairPoint(u,wide,h),stairPoint(u,wide,y),stairPoint(v,wide,y),stairPoint(v,wide,h),riser)
+  }
+  // The upper landing overlaps the original flagstones and the bottom
+  // landing rests at valley-floor level, so the staircase never floats.
+  face(stairPoint(-.032,-wide,topY),stairPoint(-.032,wide,topY),stairPoint(0,wide,topY),stairPoint(0,-wide,topY),stone)
+  const bottom=topY-stairSteps*drop
+  face(stairPoint(1,-wide,bottom),stairPoint(1,wide,bottom),stairPoint(1.035,wide,bottom),stairPoint(1.035,-wide,bottom),stone)
+  const geo=track(new T.BufferGeometry())
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setIndex(indices);geo.computeVertexNormals()
+  const mat=track(new T.MeshStandardMaterial({vertexColors:true,map:grain,bumpMap:grain,bumpScale:.065,roughness:.96,side:T.DoubleSide}))
+  const mesh=new T.Mesh(geo,mat);mesh.name='Rank Boss ancient summit staircase'
+  mesh.receiveShadow=true;stage.add(mesh)
+  return mesh
+ }
+
  // Solid 3D cliff pedestal directly beneath the summit plateau (top strictly at y <= -0.05!)
  function buildCliffBody(land,rand){
-  const cliffMat=track(new T.MeshStandardMaterial({color:0x524949,roughness:.92,metalness:.08,flatShading:true}))
+  const cliffMat=track(new T.MeshStandardMaterial({color:0x524949,roughness:.92,metalness:.08,flatShading:true,map:grain,bumpMap:grain,bumpScale:.085}))
   const rimMat=track(new T.MeshStandardMaterial({color:0x665b56,roughness:.88,metalness:.1,flatShading:true}))
   const cGeo=track(new T.CylinderGeometry(13.2,18.4,24,32,5,true))
   const pos=cGeo.attributes.position
@@ -272,15 +332,21 @@ const bossRankStage=(()=>{
   cliff.receiveShadow=true
   // Low-cost jagged rock strata along the entire summit base, including rear.
   const ledges=new T.InstancedMesh(rock,cliffMat,72),inst=new T.Object3D()
+  let ledgeCount=0
   for(let i=0;i<72;i++){
    const row=Math.floor(i/24),ang=(i%24)/24*TAU+row*.08
    const rad=13.6+row*1.15+rand()*.6,sz=rad*.76
    inst.position.set(rad*cos(ang),-2.5-row*5.1-rand()*1.1,2.4+sz*sin(ang))
    inst.rotation.set((rand()-.5)*.8,-ang,(rand()-.5)*.75)
    inst.scale.set(1.5+rand()*1.1,1.4+rand()*1.15,2.1+rand()*1.1)
-   inst.updateMatrix();ledges.setMatrixAt(i,inst.matrix)
+   inst.updateMatrix()
+   // Leave the carved approach clear of the old block-shaped ledges.
+   const a=stairAngle(clamp(-inst.position.y/24.08,0,1))
+   if(Math.abs(Math.atan2(sin(ang-a),cos(ang-a)))<.38)continue
+   ledges.setMatrixAt(ledgeCount++,inst.matrix)
   }
-  ledges.instanceMatrix.needsUpdate=true;stage.add(ledges)
+  ledges.count=ledgeCount;ledges.instanceMatrix.needsUpdate=true;stage.add(ledges)
+  buildSummitStairs()
   // Low rugged rim boulders hugging cliff edge (strictly low, never obstructing valley view)
   for(let i=0;i<=20;i++){
    const ang=PI*(1-i/20)
@@ -368,13 +434,14 @@ const bossRankStage=(()=>{
 
   // Wear and broken stone follow the rear rim too, outside the fight boundary.
   const rimRubble=new T.InstancedMesh(rock,stone,22),scatter=new T.Object3D()
+  let rimCount=0
   for(let i=0;i<22;i++){
    const ang=.2+rand()*(PI-.4),rad=11.9+rand()*.7
    scatter.position.set(rad*cos(ang),.10+rand()*.095,2.4+rad*.76*sin(ang))
    scatter.scale.set(.28+rand()*.65,.14+rand()*.23,.35+rand()*.48)
-   scatter.rotation.set(rand()*.4,rand()*TAU,rand()*.35);scatter.updateMatrix();rimRubble.setMatrixAt(i,scatter.matrix)
+   scatter.rotation.set(rand()*.4,rand()*TAU,rand()*.35);scatter.updateMatrix();if(!nearStairEntrance(scatter.position.x,scatter.position.z))rimRubble.setMatrixAt(rimCount++,scatter.matrix)
   }
-  rimRubble.instanceMatrix.needsUpdate=true;stage.add(rimRubble)
+  rimRubble.count=rimCount;rimRubble.instanceMatrix.needsUpdate=true;stage.add(rimRubble)
   // Scattered perimeter rocks & mountain grass tufts (leaving center arena wide open!)
   const fragments=[]
   for(let i=0;i<34;i++){
@@ -382,7 +449,7 @@ const bossRankStage=(()=>{
    if(rz<frontEdge(rx)-.6||rz>11.2)continue
    const s=.18+rand()*.42
    const yaw=rand()*TAU,rxTilt=rand()*.3,roll=rand()*.3
-   fragments.push([rx,s*.24,rz,s*1.6,s*.68,s*1.2,0x94887e,yaw,rxTilt,roll])
+   if(!nearStairEntrance(rx,rz))fragments.push([rx,s*.24,rz,s*1.6,s*.68,s*1.2,0x94887e,yaw,rxTilt,roll])
    if(i%2===0){rand();rand()} // retain the original sequence for clouds and waterfall placement
   }
   sceneryBatch(splitStone,track(new T.MeshLambertMaterial({map:grain,vertexColors:true})),fragments,'summit-shards')

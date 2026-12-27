@@ -90,19 +90,12 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
 .br-hand-pill.broken .br-hand-fill{width:0!important}
 .br-shield-pill{display:none;align-items:center;gap:6px;background:rgba(36,22,4,.84);border:1.5px solid #ffd84d;border-radius:999px;padding:3px 12px;color:#fff3b8;font-size:11px;font-weight:800;box-shadow:0 0 14px rgba(255,196,46,.5)}
 .br-shield-pill.show{display:flex}
-#brAimReticle{position:fixed;z-index:25;pointer-events:none;left:-200px;top:-200px;transform:translate(-50%,-50%);transition:width .12s,height .12s}
+/* A compact projected dot, not a ring, crosshair or floating label. */
+#brAimReticle{position:fixed;z-index:25;pointer-events:none;left:-200px;top:-200px;width:6px;height:6px;border-radius:50%;transform:translate(-50%,-50%);background:#ffe470;box-shadow:0 0 2px #211907}
 #brAimReticle[hidden]{display:none!important}
-.br-ret-ring{width:46px;height:46px;border:2px solid rgba(255,216,96,.82);border-radius:50%;position:relative;box-shadow:0 0 12px rgba(255,190,48,.45);transition:transform .12s,border-color .12s}
-#brAimReticle.drawing .br-ret-ring{transform:scale(1.26);border-color:#ff5528;box-shadow:0 0 20px rgba(255,88,36,.85),inset 0 0 12px rgba(255,205,72,.5)}
-#brAimReticle.shield .br-ret-ring{transform:scale(1.3);border-color:#ffe45c;box-shadow:0 0 22px rgba(255,216,66,.95)}
-#brAimReticle.head .br-ret-ring{transform:scale(1.32);border-color:#4dff9b;box-shadow:0 0 22px rgba(72,255,150,.85)}
-.br-ret-dot{position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:#ffe470;transform:translate(-50%,-50%);box-shadow:0 0 8px #ffaa22}
-#brAimReticle.drawing .br-ret-dot{background:#ff4422;width:9px;height:9px}
-.br-ret-cross{position:absolute;inset:-6px;border-radius:50%}
-.br-ret-cross:before,.br-ret-cross:after{content:'';position:absolute;background:rgba(255,232,140,.9)}
-.br-ret-cross:before{left:50%;top:0;width:2px;height:100%;transform:translateX(-50%);mask-image:linear-gradient(to bottom,#000 0 22%,transparent 22% 78%,#000 78% 100%);-webkit-mask-image:linear-gradient(to bottom,#000 0 22%,transparent 22% 78%,#000 78% 100%)}
-.br-ret-cross:after{top:50%;left:0;height:2px;width:100%;transform:translateY(-50%);mask-image:linear-gradient(to right,#000 0 22%,transparent 22% 78%,#000 78% 100%);-webkit-mask-image:linear-gradient(to right,#000 0 22%,transparent 22% 78%,#000 78% 100%)}
-.br-ret-tag{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:4px;white-space:nowrap;font-size:10px;font-weight:800;color:#fff4c8;background:rgba(14,10,16,.84);border:1px solid rgba(255,210,92,.55);border-radius:999px;padding:1px 7px;text-shadow:0 1px 3px #000}
+#brAimReticle.shield{background:#ffe45c}
+#brAimReticle.head{background:#4dff9b}
+#brAimReticle.drawing{background:#ff5528}
 #aimSwitchBtn{position:fixed;right:264px;bottom:24px;z-index:28;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(54,42,20,.94),rgba(18,14,10,.92));border:2px solid rgba(255,210,104,.75);color:#ffe494;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.55);font-family:'Noto Sans Devanagari',system-ui,sans-serif;pointer-events:auto;touch-action:manipulation;user-select:none}
 #aimSwitchBtn:active{transform:scale(.92);border-color:#fff}
 #aimSwitchBtn[hidden]{display:none!important}
@@ -252,7 +245,7 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   if(!reticleEl){
    reticleEl=document.createElement('div')
    reticleEl.id='brAimReticle'
-   reticleEl.innerHTML=`<div class="br-ret-ring"><div class="br-ret-cross"></div><div class="br-ret-dot"></div></div><div class="br-ret-tag" id="brRetTag">भाला हाथ</div>`
+   reticleEl.setAttribute("aria-hidden","true")
    document.body.appendChild(reticleEl)
   }
   reticleEl.hidden=false
@@ -339,12 +332,7 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   reticleEl.classList.toggle('drawing',drawing)
   reticleEl.classList.toggle('shield',target.partKey==='shield')
   reticleEl.classList.toggle('head',target.partKey==='head')
-  const tag=reticleEl.querySelector('#brRetTag')
-  if(tag){
-   if(target.partKey==='shield')tag.textContent='माथे का कवच · सूर्य भाला!'
-   else if(target.partKey==='head')tag.textContent='असुर का सिर · स्कोर!'
-   else tag.textContent=drawing?'लक्ष्य: '+target.partLabel:target.partLabel
-  }
+
  }
 
  function cycleAimTarget(){
