@@ -1339,11 +1339,15 @@ function magmaCrust(){
 // Fixed north-up overview with the same aspect ratio as the walkable court.
 const locator=$('locator').getContext('2d')
 function mapOverview(){
- const c=locator,scale=102/(place===11?bossRankStage.halfDepth:place===10?nagaWorld.halfDepth:place===9?bloodWorld.halfDepth:reach),w=(place===11?bossRankStage.halfWidth:place===10?nagaWorld.halfWidth:place===9?bloodWorld.halfWidth:limit)*scale
+ // Fit the wider dimension, keeping a full 18px gutter for rotated marks.
+ const world=place===11?bossRankStage:place===10?nagaWorld:place===9?bloodWorld:null
+ const halfW=world?world.halfWidth:limit
+ const halfD=place===11?10.6:world?world.halfDepth:place===3?Math.max(reach,25):reach
+ const c=locator,scale=102/Math.max(halfW,halfD),w=halfW*scale,d=halfD*scale
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,240)
  c.translate(120,120)
- c.fillStyle='#0d101f99';c.fillRect(-w,-102,2*w,204)
- c.strokeStyle='#ecd59b9c';c.lineWidth=2;c.strokeRect(-w,-102,2*w,204)
+ c.fillStyle='#0d101f99';c.fillRect(-w,-d,2*w,2*d)
+ c.strokeStyle='#ecd59b9c';c.lineWidth=2;c.strokeRect(-w,-d,2*w,2*d)
  if(place===10){
   for(const g of nagaWorld.gates){
    c.fillStyle=g.opened?'#4bffa6':'#d4a846';const gap=g.opened?5*scale:0
@@ -1354,15 +1358,17 @@ function mapOverview(){
    c.fillStyle='#e2ac6e';const gap=g.opened?4*scale:0
    c.fillRect(-w,g.z*scale-1.5,w-gap,3);c.fillRect(gap,g.z*scale-1.5,w-gap,3)
   }
+ }else if(place===11){
+  c.fillStyle='#fff5bf16';c.beginPath();c.ellipse(0,2.4*scale,w,7.65*scale,0,0,TAU);c.fill()
  }else{
- c.fillStyle='#fff5bf18';c.fillRect(-3.3*scale,-102,6.6*scale,204)
+ c.fillStyle='#fff5bf18';c.fillRect(-3.3*scale,-d,6.6*scale,2*d)
  c.beginPath();c.arc(0,0,6.8*scale,0,TAU);c.stroke()
  for(let z=5-reach;z<reach;z+=10)for(let s of [-1,1]){
   c.fillStyle='#ffe1aa9e';c.fillRect(s*(limit-1.25)*scale-2,z*scale-2,4,4)
  }
  }
  function mark(p,col,r,diamond=false){
-  c.save();c.translate(p.x*scale,p.z*scale)
+  c.save();c.translate(clamp(p.x*scale,-w,w),clamp(p.z*scale,-d,d))
   c.fillStyle=col;c.strokeStyle='#1a1025';c.lineWidth=3;c.beginPath()
   if(diamond){c.rotate(PI/4);c.rect(-r,-r,r*2,r*2)}
   else c.arc(0,0,r,0,TAU)
@@ -1370,11 +1376,11 @@ function mapOverview(){
  }
  if(objective){
   let p=objective.node.position
-  c.strokeStyle='#fff3c4';c.setLineDash([5,6]);c.beginPath();c.moveTo(hero.p.x*scale,hero.p.z*scale);c.lineTo(p.x*scale,p.z*scale);c.stroke();c.setLineDash([])
+  c.strokeStyle='#fff3c4';c.setLineDash([5,6]);c.beginPath();c.moveTo(hero.p.x*scale,hero.p.z*scale);c.lineTo(clamp(p.x*scale,-w,w),clamp(p.z*scale,-d,d));c.stroke();c.setLineDash([])
   mark(p,objective.gate?'#ffbf3b':'#5feeff',9,true)
  }
  for(let e of enemies)mark(e.p,e.boss?'#ff9844':'#ff5448',e.boss?10:7,e.boss)
- c.translate(hero.p.x*scale,hero.p.z*scale);c.rotate(-hero.body.rotation.y)
+ c.translate(clamp(hero.p.x*scale,-w,w),clamp(hero.p.z*scale,-d,d));c.rotate(-hero.body.rotation.y)
  c.fillStyle='#fff';c.strokeStyle='#183045';c.lineWidth=3
  c.beginPath();c.moveTo(0,-16);c.lineTo(11,10);c.lineTo(0,6);c.lineTo(-11,10);c.closePath();c.stroke();c.fill()
 }

@@ -36,3 +36,9 @@ Phase 2 APK passed https://github.com/ggtechgaming1-crypto/MAHABEER/actions/runs
 ### Phase 4
 Theme the early shrine gates, ravine and volcanic banks, celestial rings, eclipse parapet, ruined passes, Raktabeej citadel and summit. Reuse procedural meadow cards, microdetail and instanced geometry. Keep Chapter 11 as the reference.
 V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
+
+Phase 4 passed offline Chrome, syntax and APK checks. Inspected 11 chapter starts and rank arena, including the hard bands on story shots. No device-level parity or frame-rate claim. Chapter 10 had the largest draw count (890 on this view). APK https://github.com/ggtechgaming1-crypto/MAHABEER/actions/runs/52164215066/artifacts/17998166423
+
+### Phase 5
+Fit minimap marks and HUD insets, stack projected HP bars, separate hit count from grab and remove hard story bands. Cover the Android WebView including display cutouts. Leave controls untouched. Test coincident bars and the rank HUD at mobile sizes.
+V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.

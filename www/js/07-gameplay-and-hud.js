@@ -1448,7 +1448,30 @@ function project(point,y){
 function locate(el,x,y){
  el.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)'
 }
+// Resolve projected bars in CSS pixels, without reading layout in the
+// render loop. Reserve the map and HUD lanes and keep each bar near its owner.
+const barColumns=[],barRows=[]
+function positionBar(el,x,y){
+ const portrait=innerWidth<innerHeight
+ x=clamp(Math.round(x),29,innerWidth-29)
+ const mapEdge=portrait?innerWidth*.18+46:Math.min(132,innerHeight*.19)+58
+ const top=x<mapEdge?Math.min(innerHeight*.48,74+mapEdge-44):
+  portrait?128:innerHeight<=420?68:89
+ const base=clamp(Math.round(y),Math.ceil(top),innerHeight-12)
+ let row=base
+ for(let step=0;step<=barRows.length*2;step++){
+  row=base+(step%2?-1:1)*Math.ceil(step/2)*9
+  if(row<top||row>innerHeight-10)continue
+  let clear=true
+  for(let j=0;j<barRows.length;j++){
+   if(Math.abs(barColumns[j]-x)<54&&Math.abs(barRows[j]-row)<8){clear=false;break}
+  }
+  if(clear)break
+ }
+ barColumns.push(x);barRows.push(row);locate(el,x,row)
+}
 function labels(){
+ barColumns.length=barRows.length=0
  warnings.show();puzzle.labels()
  $('numbers').style.opacity=clamp(1-arrival,0,1)
  if(objective)pointToSeal()
@@ -1464,7 +1487,7 @@ function labels(){
    locate(e.marker,clamp(x,22,innerWidth-22),clamp(y,66,innerHeight*.54))
    e.marker.style.transform+=' rotate('+Math.atan2(x-innerWidth/2,innerHeight/2-y)+'rad)'
   }else{
-   locate(e.label,x,y);e.label.firstChild.style.width=100*e.hp/e.max+'%'
+   if(!e.boss)positionBar(e.label,x,y);e.label.firstChild.style.width=clamp(100*e.hp/e.max,0,100)+'%'
   }
  }
 }

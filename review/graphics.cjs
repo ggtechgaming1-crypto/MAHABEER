@@ -40,6 +40,46 @@ async function shotStage(id,tag=''){
  await ok('!graphicsLost&&r.getContext().getError()===0')
 }
 for(const id of (phase===3?[0,2,11]:phase===4?[0,1,2,3,4,5,6,7,8,9,10,11]:[0]))await shotStage(id)
+if(phase===5){
+ const failures=[]
+ for(const [width,height,arena] of [[640,360,0],[780,360,0],[390,780,0],[568,320,1],[915,412,1]]){
+  await p.setViewportSize({width,height})
+  if(arena&&await ev("place!==11"))await shotStage(11)
+  const result=await ev(`(()=>{
+    resize()
+    if(place===11){
+     bossRankPlay.state.intro=false;document.body.classList.remove('bossRankIntro');$('brHud').hidden=false
+    }
+    hitTime=2;lastMove="अग्नि वायु प्रहार";hitChain=28;display();showStyle();mapOverview()
+    camera(.016);r.render(scene,cam);highlightPass()
+    const box=el=>el.getBoundingClientRect(),overlap=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom
+    const visible=a=>a.width>0&&a.height>0&&a.left>=0&&a.top>=0&&a.right<=innerWidth+.1&&a.bottom<=innerHeight+.1
+    const map=box($('locator')),canvas=box(r.domElement),grab=box($('grab')),count=box($('hitCount'))
+    const issues=[]
+    if(!visible(canvas)||canvas.width!==innerWidth||canvas.height!==innerHeight)issues.push('canvas')
+    if(!visible(map))issues.push('map')
+    if(place===0){
+     if(!visible(grab)||!visible(count)||overlap(grab,box($('streak'))))issues.push('counter')
+     // Project four enemy health bars onto one point to exercise the worst case.
+     barColumns.length=barRows.length=0
+     enemies.slice(0,4).forEach(e=>{
+      e.label.hidden=false;e.label.firstChild.style.width='72%';positionBar(e.label,innerWidth*.42,innerHeight*.38)
+     })
+    }
+    const bars=place===0?enemies.slice(0,4).map(e=>box(e.label)):Array.from(document.querySelectorAll('.br-hand-bar'),box)
+    const health=box(document.querySelector('#vitals .track'))
+    if(bars.length!==4||bars.some((a,i)=>!visible(a)||overlap(a,map)||overlap(a,health)||bars.slice(i+1).some(b=>overlap(a,b))))issues.push('bars')
+    return [issues,bars.length, ...[map,grab,count,...bars].map(b=>[b.x,b.y,b.width,b.height].map(Math.round))]
+  })()`)
+  console.log('HUD',width,height,JSON.stringify(result))
+  failures.push(...result[0])
+  const buf=await p.screenshot({type:'jpeg',quality:90}),name='hud'+width
+  fs.writeFileSync(dir+'/'+name+'.jpg',buf)
+  const jpg=(await sharp(buf).resize({width:700,withoutEnlargement:true}).jpeg({quality:79}).toBuffer()).toString('base64')
+  for(let i=0;i<jpg.length;i+=5000)console.log('PROOF_'+name+' '+jpg.slice(i,i+5000))
+ }
+ assert.deepEqual(failures,[])
+}
 console.log("PRESET",await ev(`(()=>{gameSettings.graphics="medium";gameSettings.apply();highlightPass();const medium=r.domElement.width;gameSettings.graphics="high";gameSettings.apply();return [medium,r.domElement.width,!!ground.material.normalMap]})()`))
 console.log('ADAPT',await ev(`(()=>{sizeBuffer(1900,1000);const a=r.domElement.width;for(let i=0;i<15;i++)adaptQuality(.045);sizeBuffer(1900,1000);const b=r.domElement.width;resize();return [a,b,quality]})()`))
 assert.deepEqual(errors,[])

@@ -542,3 +542,59 @@ body.bow-time-focus #bowTimeFocus{
  visibility:visible;opacity:1;transition:opacity .36s ease-out,visibility 0s;
 }
 body.bow-time-focus::after{opacity:0}
+
+/* The renderer owns pixel density. CSS covers the whole WebView even while
+   browser chrome retracts. Insets apply to text and never to the world. */
+html,body{width:100%;height:100%;overscroll-behavior:none}
+body>canvas:first-of-type{
+ display:block;position:fixed;inset:0;width:100vw!important;height:100vh!important;
+ width:100dvw!important;height:100dvh!important
+}
+#hud,#tools,#brHud{--safe-top:max(8px,env(safe-area-inset-top));--safe-l:max(12px,env(safe-area-inset-left));--safe-r:max(12px,env(safe-area-inset-right))}
+#vitals{left:max(var(--edge),var(--safe-l));top:max(var(--edge),var(--safe-top))}
+#tools{right:max(var(--edge),var(--safe-r));top:max(var(--edge),var(--safe-top))}
+#vitals #locator{width:clamp(60px,19vmin,132px);height:auto;aspect-ratio:1;margin:5px 0 0;max-width:100%}
+#hud .track{overflow:hidden}
+#hud #status{white-space:normal;overflow-wrap:anywhere;line-height:1.22}
+#streak{transform-origin:top right;right:calc(var(--safe-r) + 6px);top:27%}
+#attackName,#hitCount{line-height:1.16}
+#numbers .enemybar{width:50px;height:5px;border-radius:3px;overflow:hidden}
+body #brHud{top:var(--safe-top)}
+#brHud .br-hands{width:100%;gap:clamp(3px,.55vw,7px)}
+#brHud .br-hand-pill{flex:1 1 0;min-width:0;padding:3px}
+#brHud .br-hand-lbl{font-size:clamp(8px,1vw,11px);gap:2px;white-space:nowrap}
+#brHud .br-hand-lbl span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#brHud .br-top{max-width:100%;gap:clamp(4px,1vw,10px);padding:3px 7px}
+#brHud .br-phase{white-space:normal;text-align:center}
+@media (orientation:landscape){
+ #hud #vitals{width:min(23vw,285px)}
+ #hud #mission,#hud #mission.lord{top:max(var(--edge),var(--safe-top));left:51%;transform:translateX(-50%);right:auto;min-width:0;width:40vw}
+ body #brHud{width:clamp(220px,43vw,414px);left:52%}
+ #hud #streak{top:max(calc(var(--safe-top) + 58px),21vh)}
+}
+@media (orientation:landscape) and (max-height:540px){
+ #hud #streak{right:calc(var(--safe-r) + 76px);max-width:21vw;top:max(calc(var(--safe-top) + 56px),22vh)}
+ #streak #grade{font-size:clamp(26px,8.5vh,42px)}
+ #streak #styleLine{height:3px;width:min(14vw,94px);margin:2px 1px 4px auto}
+ #streak #attackName,#streak #hitCount{font-size:clamp(10px,2.9vh,13px);letter-spacing:0;margin-top:2px}
+ #hud #vitals .label{font-size:clamp(11px,2.1vw,15px);letter-spacing:0}
+}
+@media (orientation:portrait){
+ #hud #mission,#hud #mission.lord{left:54%;top:calc(max(var(--edge),var(--safe-top)) + 58px);width:56%;min-width:0}
+ #hud #locator{width:18vw;margin-top:9px}
+ body #brHud{top:calc(max(var(--edge),var(--safe-top)) + 57px);width:70%;left:61%}
+ #brHud .br-top{gap:4px}
+ #brHud .br-phase,#brHud .br-score,#brHud .br-timer{font-size:10px}
+ #hud #streak{top:max(26vh,158px)}
+}
+@media (orientation:portrait) and (max-height:620px){
+ #hud #streak{right:calc(var(--safe-r) + 70px)}
+ #streak #grade{font-size:28px}
+}
+
+/* Let story frames extend to the edges, retaining contrast behind captions. */
+#story,#story.blessing{background:linear-gradient(#07061133,transparent 14% 76%,#07061180)}
+.casting #dialogue{border-block:0}
+@media (orientation:portrait){
+ #hud #mission.lord{right:auto;transform:translateX(-50%)}
+}
