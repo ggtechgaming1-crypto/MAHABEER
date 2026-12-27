@@ -202,14 +202,6 @@ function pose(gait=false){
   h.blade.quaternion.setFromEuler(new T.Euler(pitch+.04*breath*(1-weight)-PI/2,-angle,.38*roll,'YXZ')).premultiply(inv)
  }
  contact.pose(h,phase,swordOut,bowOut);archery.pose(h);chargedPose(h)
- if(gait)veerGait.pose(h,bowOut)
- else{
-  if(swordOut&&dash<=0&&state==='play'&&!story.active&&!film.active)veerGait.settleLegs(h)
-  fitBoots(h)
- }
- windArt?.foot(h,phase)
- h.rack.rotation.x=-.055-.105*Math.max(run,sprint,leap)
- if(dash>0)tumble.pose(h)
  // Rest alignment: bring the middle elbow toward the torso and keep
  // the forearm nearly vertical, matching the edited standing reference.
  // Fade this change out fully before ordinary walking, and never affect weapons.
@@ -219,12 +211,10 @@ function pose(gait=false){
    const side=i?1:-1,arm=i?h.right:h.left;
    arm.shoulder.rotation.z=T.MathUtils.lerp(arm.shoulder.rotation.z,side*.076,relaxed);
    arm.elbow.rotation.z-=side*.105*relaxed;
-   if(!gait){
-    arm.shoulder.rotation.x-=relaxed*(.115+.008*breath);
-    arm.elbow.rotation.x-=relaxed*(.048-.013*side);
-   }
+   arm.shoulder.rotation.x-=relaxed*(.115+.008*breath);
+   arm.elbow.rotation.x-=relaxed*(.048-.013*side);
   }
-  if(!gait&&state==='play'){
+  if(state==='play'){
    // Small contrapposto with a quiet sternum. Never translate the root.
    const shift=(.011+.004*sin(t*1.45))*relaxed;
    h.chest.position.x+=shift;h.chest.position.y-=.011*breath*relaxed;
@@ -235,9 +225,16 @@ function pose(gait=false){
     leg.thigh.rotation.x-=.018*leg.s*relaxed;
     leg.knee.rotation.x+=.036*leg.s*relaxed;
    }
-   fitBoots(h);
   }
  }
+ if(gait)veerGait.pose(h,bowOut)
+ else{
+  if(swordOut&&dash<=0&&state==='play'&&!story.active&&!film.active)veerGait.settleLegs(h)
+  fitBoots(h)
+ }
+ windArt?.foot(h,phase)
+ h.rack.rotation.x=-.055-.105*Math.max(run,sprint,leap)
+ if(dash>0)tumble.pose(h)
  // Hand shapes are independent of the original sword/bow sockets.
  const handMode= dash>0?'open':run>.45?'run':'idle';
  const leftMode=bowOut?'bow':handMode;

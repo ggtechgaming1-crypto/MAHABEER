@@ -1241,7 +1241,7 @@ const mahaveerV10 = (() => {
   hand.userData.handRig=rig;
   setAnatomicalHand(hand,'idle',null,1);
  }
-  const patterns={
+  const fingerAngles={
    idle:[[.15,.26,.14],[.21,.32,.19],[.26,.39,.21],[.33,.45,.24]],
    run:[[.48,.68,.35],[.53,.75,.40],[.58,.83,.44],[.65,.88,.48]],
    sword:[[.48,.66,.40],[.57,.74,.36],[.54,.72,.40],[.45,.59,.33]],
@@ -1253,28 +1253,32 @@ const mahaveerV10 = (() => {
  const thumbGrip=[.17,.45,.31],thumbDraw=[.35,.47,.30],thumbOpen=[.02,.05,.05],thumbRest=[.19,.25,.14];
  // Poses use independent proximal, middle and distal phalanges and opposable thumb.
  // The original wrist/weapon socket is kept intact for all gameplay and cinematics.
+ function bendFinger(mix,bone,x,y,z){
+  const r=bone.rotation;
+  // Notify Three once per joint, rather than once per Euler component.
+  r.set(r.x+(x-r.x)*mix,r.y+(y-r.y)*mix,r.z+(z-r.z)*mix);
+ }
  function setAnatomicalHand(hand,mode,weapon=null,blend=1,animate=false,fastRun=0) {
   const rig=hand.userData.handRig;if(!rig)return;
   const {wrist,bones,s,mirror}=rig, grip=mode==='sword'||mode==='bow', draw=mode==='draw';
 
-  const angles=patterns[mode]||patterns.idle;
+  const angles=fingerAngles[mode]||fingerAngles.idle;
   const q=clamp(blend,0,1);
   const now=performance.now(),dt=clamp((now-(rig.lastTime??now))/1000,0,.05);rig.lastTime=now;
   // A switched socket is already carrying the weapon on this frame.
   // Meet its wrapping immediately, then relax continuously on release.
   const mix=animate&&!grip?1-Math.exp(-dt*25):1;
-  const bend=(bone,x,y,z)=>{bone.rotation.x+=(x-bone.rotation.x)*mix;bone.rotation.y+=(y-bone.rotation.y)*mix;bone.rotation.z+=(z-bone.rotation.z)*mix;};
 
   for(let i=0;i<4;i++){
    const k=1+i*3;
-   bend(bones[k],angles[i][0]*q,0,mirror*(i-1.5)*(mode==='open'?.07:mode==='idle'?.025:.012));
-   bend(bones[k+1],angles[i][1]*q,0,0);
-   bend(bones[k+2],angles[i][2]*q,0,0);
+   bendFinger(mix,bones[k],angles[i][0]*q,0,mirror*(i-1.5)*(mode==='open'?.07:mode==='idle'?.025:.012));
+   bendFinger(mix,bones[k+1],angles[i][1]*q,0,0);
+   bendFinger(mix,bones[k+2],angles[i][2]*q,0,0);
   }
   const thumb=grip?thumbGrip:draw?thumbDraw:mode==='open'?thumbOpen:thumbRest;
-  bend(bones[13],thumb[0]*q,mirror*(grip?-.81:.12),mirror*(grip?-.79:draw?.28:.10)*q);
-  bend(bones[14],thumb[1]*q,0,mirror*(grip?-.20:.12)*q);
-  bend(bones[15],thumb[2]*q,0,mirror*(grip?.13:.04)*q);
+  bendFinger(mix,bones[13],thumb[0]*q,mirror*(grip?-.81:.12),mirror*(grip?-.79:draw?.28:.10)*q);
+  bendFinger(mix,bones[14],thumb[1]*q,0,mirror*(grip?-.20:.12)*q);
+  bendFinger(mix,bones[15],thumb[2]*q,0,mirror*(grip?.13:.04)*q);
   const neutral=rig.neutral.setFromEuler(rig.tilt.set(mode==='run'?.12:draw?-.12:mode==='release'?-.22:.035,
     mode==='idle'?s*PI*.48:mode==='run'?s*PI*(.48-.035*fastRun):0,s*(mode==='run'?.045:.025)));
   if(grip&&weapon){
