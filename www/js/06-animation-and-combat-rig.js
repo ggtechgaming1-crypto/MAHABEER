@@ -170,8 +170,8 @@ function pose(gait=false){
    const phase=8*u-t*4+j,lag=weight*sin(turn-u)+travel*(.2*sin(veerGait.phase*TAU-u*3)-.5*veerGait.bank)
    const trail=u*(1.68-j*.49)*(1-.48*travel)
    const x=-.116-.135*seat-trail+loose*u*.22*lag
-   const y=.728+.106*seat-j*.04-u*(.315+j*.46)+loose*u*(sin(phase)*.107+.03*sin(9*t-13*u+j)+.24*run+.3*leap)
-   const z=.131+.314*seat+.018*j+u*(.28+.78*travel)+loose*(.081*sin(6*u-3*t)-.21*lag*u)
+   const y=.742+.092*seat+.083*ease(u/.049)*(1-ease((u-.05)/.126))-j*.04-u*(.315+j*.46)+loose*u*(sin(phase)*.107+.03*sin(9*t-13*u+j)+.24*run+.3*leap)
+   const z=.131+.314*ease(u/.116)+.018*j+u*(.28+.78*travel)+loose*(.081*sin(6*u-3*t)-.21*lag*u)
    const twist=.22*seat+loose*(.36*sin(phase*.79)+lag*.17),c=cos(twist),s=sin(twist)
    for(let k=0;k<section.length;k++){
     const across=section[k].edge*width,fold=section[k].depth*(1-.43*u)
