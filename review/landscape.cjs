@@ -61,7 +61,8 @@ async function snap(name,params,preview=true){
  }
 }
 for(const [k,args] of Object.entries(poses))await snap(k,args)
-await ev('jz=-1;sim(62)')
+await ev('window.seams=hero.tails.map(x=>x.geometry.attributes.position.array.slice(0,30));jz=-1;sim(62)')
+if(!process.env.BASE)await ok('hero.tails.every((x,j)=>seams[j].every((v,i)=>v===x.geometry.attributes.position.array[i]))')
 await snap('run',[1.3,1.3,3.67])
 for(let i=0;i<(process.env.FULL?5:0);i++){await ev('sim(6)');await snap('stride'+i,[1.3,1.3,3.67],false)}
 await snap('play',[0,0,0,0,true],false)
@@ -79,6 +80,9 @@ await snap('nock',[1.5,-3,.62])
 const bow=await ev('gripRadius(hero.left,hero.bow)')
 console.log('RIG contact',sword,bow)
 if(!process.env.BASE)assert(sword>.0534&&sword<.055&&bow>.052&&bow<.055)
+await ev('release("KeyK");sim(145)')
+await ok('hero.bow.parent===hero.bowMount&&hero.blade.parent===hero.swordMount&&!hero.arrow.visible')
+await snap('restowed',[2.25,1.88,2.28])
 await ok('!graphicsLost&&r.getContext().getError()===0')
 assert.deepEqual(errors,[])
 console.log('PASS lobby, landscape game, moving hero and weapon poses')

@@ -118,6 +118,20 @@ function mountWeapon(weapon,socket){
  weapon.position.set(0,0,0)
  weapon.quaternion.identity()
 }
+// Small final slide into the keeper is visual only. Detach immediately on input.
+function equip(weapon,hand,socket,held){
+ if(held){mountWeapon(weapon,hand);return}
+ if(weapon.parent!==socket){
+  mountWeapon(weapon,socket)
+  weapon.userData.seatTime=t
+ }
+ const start=weapon.userData.seatTime
+ if(start!==undefined){
+  const q=1-ease((t-start)/.135)
+  weapon.position.y=-.055*q
+  if(q===0)delete weapon.userData.seatTime
+ }
+}
 function pose(gait=false){
  if(hero.rollPivot)tumble.clear(hero)
  const h=hero
@@ -146,17 +160,27 @@ function pose(gait=false){
   thigh.rotation.set(.145+run*.68*sin(step)+flex+.32*sprint+leap*(i?1.01:.29)+.135*side,hip+s*.16*weight,s*(.114+.18*weight),'YXZ')
   knee.rotation.x=-.27-run*.78*Math.max(0,cos(step))-flex*2-leap*(i?1.35:.98)-.47*sprint
  })
- h.tails.forEach((mesh,j)=>{
-  let attr=mesh.geometry.attributes.position
+ // Both root sections lie inside the collar. Ease into free motion only
+ // after clearing the left shoulder and the high limb of the bow.
+ for(let j=0;j<h.tails.length;j++){
+  const panel=h.tails[j],attr=panel.geometry.attributes.position,section=panel.userData.section
   for(let i=0;i<=24;i++){
-   let u=i/24,w=(1-u*.76)*(.104-j*.047),y=.75-u*(.24+j*.57)+sin(8*u-t*4+j)*u*.14+run*u*.24+u*u*.043*sin(t*9-13*u+j)
-   const lag=sin(turn-u)*u*weight+travel*u*(.2*sin(veerGait.phase*TAU-u*3)-.5*veerGait.bank)
-   for(let k=0;k<2;k++)attr.setXYZ(i*2+k,-.19-u*(1.82-j*.59)*(1-.51*travel)+k*.042+.62*lag,y+w*(k*2-1)+u*leap*.37,.29+u*(.64+travel*.96)+.115*sin(6*u-3*t)+j*.049-.48*lag)
+   const u=i/24,seat=ease(u/.195),loose=ease((u-.105)/.37)
+   const width=(.044+.049*seat)*(1-.72*u)*(1-.36*j)
+   const phase=8*u-t*4+j,lag=weight*sin(turn-u)+travel*(.2*sin(veerGait.phase*TAU-u*3)-.5*veerGait.bank)
+   const trail=u*(1.68-j*.49)*(1-.48*travel)
+   const x=-.116-.135*seat-trail+loose*u*.22*lag
+   const y=.728+.106*seat-j*.04-u*(.315+j*.46)+loose*u*(sin(phase)*.107+.03*sin(9*t-13*u+j)+.24*run+.3*leap)
+   const z=.131+.314*seat+.018*j+u*(.28+.78*travel)+loose*(.081*sin(6*u-3*t)-.21*lag*u)
+   const twist=.22*seat+loose*(.36*sin(phase*.79)+lag*.17),c=cos(twist),s=sin(twist)
+   for(let k=0;k<section.length;k++){
+    const across=section[k].edge*width,fold=section[k].depth*(1-.43*u)
+    attr.setXYZ(i*section.length+k,x+across*.19,y+c*across-s*fold,z+s*across+c*fold)
+   }
   }
-  attr.needsUpdate=true;if(!intermediatePose)mesh.geometry.computeVertexNormals()
- })
- // Let the tips lift away from the billowing coat without moving the harness.
- h.rack.rotation.x=-.22-.39*Math.max(run,sprint,leap)
+  attr.needsUpdate=true
+  if(!intermediatePose)panel.geometry.computeVertexNormals()
+ }
  const swordOut=swing>0||thunder.posing||arsenal.wait>0||arsenal.held
  const bowOut=rain.casting||archery.drawing||archery.follow>0||shot>0
  const strideArm=run*.53*sin(stride)
@@ -170,8 +194,9 @@ function pose(gait=false){
   h.right.shoulder.rotation.set(.07-strideArm,0,.22)
   h.right.elbow.rotation.set(.28+.43*run,0,0)
  }
- mountWeapon(h.blade,swordOut?h.right.hand:h.swordMount)
- mountWeapon(h.bow,bowOut?h.left.hand:h.bowMount)
+ equip(h.blade,h.right.hand,h.swordMount,swordOut)
+ equip(h.bow,h.left.hand,h.bowMount,bowOut)
+ if(!bowOut)h.arrow.visible=false
  if(swordOut){
   const inv=h.right.hand.getWorldQuaternion(new T.Quaternion()).invert().multiply(h.body.getWorldQuaternion(new T.Quaternion()))
   h.blade.quaternion.setFromEuler(new T.Euler(pitch+.04*breath*(1-weight)-PI/2,-angle,.38*roll,'YXZ')).premultiply(inv)
@@ -180,6 +205,7 @@ function pose(gait=false){
  if(gait)veerGait.pose(h,archery.drawing)
  else fitBoots(h)
  windArt?.foot(h,phase)
+ h.rack.rotation.x=-.055-.105*Math.max(run,sprint,leap)
  if(dash>0)tumble.pose(h)
  // Rest alignment: bring the middle elbow toward the torso and keep
  // the forearm nearly vertical, matching the edited standing reference.

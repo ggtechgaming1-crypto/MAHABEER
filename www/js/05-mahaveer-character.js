@@ -1475,6 +1475,64 @@ for(let side of [-1,1]){let pts=[];for(let j=0;j<=24;j++){let a=j/24*Math.PI*2;p
  sword.name='MahaveerSilverSword';
  return sword;
 }
+// A narrow folded loop across the width gives each woven tail two faces
+// and rolled edges. Only the vertex buffer moves; topology/UVs are fixed.
+function stolePanel(chest,mat) {
+ const cols=10,rows=25,geometry=new T.BufferGeometry()
+ const pos=new T.BufferAttribute(new Float32Array(cols*rows*3),3)
+ const section=[],uv=[],idx=[]
+ for(let k=0;k<cols;k++){
+  const a=k*TAU/cols,edge=cos(a)
+  section.push({edge,depth:.011*sin(a)+.014*cos(PI*edge)})
+ }
+ for(let i=0;i<rows;i++)for(let k=0;k<cols;k++){
+  uv.push((1+section[k].edge)*.5,1-i/(rows-1))
+  if(!i)continue
+  const a=i*cols+k,b=i*cols+(k+1)%cols
+  idx.push(a-cols,b-cols,a,b-cols,b,a)
+ }
+ geometry.setAttribute('position',pos.setUsage(T.DynamicDrawUsage))
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geometry.setIndex(idx)
+ const o=piece(chest,mat,geometry,0,0,0)
+ o.frustumCulled=false;o.userData.section=section;o.castShadow=true
+ return o
+}
+
+// One chest-local frame for both carriers. The padded backplate passes
+// under the gold shell at the ends, with bronze keepers at each crossing.
+function backHarness(chest,m){
+ const rack=group(chest,0,.444,.264)
+ const swordMount=group(rack,.505,.574,0),bowMount=group(rack,-.018,-.027,.094)
+ swordMount.rotation.z=2.46
+ bowMount.rotation.set(0,PI/2,.72,'ZXY')
+ const pad=(mat,x,y,z,w,h,d,roll)=>{
+  const o=piece(rack,mat,cube,x,y,z)
+  o.scale.set(w,h,d);o.rotation.z=roll
+ }
+ pad(m.boot,0,-.018,-.074,.247,.272,.115,0)
+ for(const side of [-1,1]){
+  const turn=side>0?-.682:.72
+  // Leather sling and two recessed rivets. Offsets follow the local blade
+  // and bow axes, leaving the actual grips and the bowstring unobstructed.
+  pad(m.strap,side*.012,-.04,-.082,.092,.535,.052,turn)
+  for(const end of [-1,1]){
+   const p=end*.172,x=-sin(turn)*p+(side>0?.027:-.018),y=cos(turn)*p-(side>0?.015:.027)
+   const z=side>0?-.010:.052
+   pad(m.boot,x,y,(z-.114)*.5,.135,.066,z+.114,turn)
+   pad(m.bronze,x,y,z,.14,.026,.019,turn)
+  }
+ }
+ // Seat the two weapons with short leather loops over the steel and grip.
+ for(const [mount,u,radius] of [[swordMount,.71,.061],[bowMount,-.072,.055],[bowMount,.092,.055]]){
+  const loop=form('sling-'+radius,()=>new T.TorusGeometry(radius,.009,6,16))
+  const band=piece(rack,m.strap,loop,0,0,0)
+  band.position.set(0,u,0).applyQuaternion(mount.quaternion).add(mount.position)
+  band.rotation.set(PI/2,0,mount.rotation.z,'ZXY')
+ }
+ packDetails(rack)
+ return {rack,swordMount,bowMount}
+}
 function createArk(){
  const root=group(scene),body=group(root),chest=group(body,0,1.34),head=makeHead(chest,0),legs=[],coat=[]
  const m=veerFinish
@@ -1516,26 +1574,16 @@ function createArk(){
   })))
   fold.rotation.y=i*.138
  }
- const tails=[ribbon(chest,24,0xff451c),ribbon(chest,24,0xb91813)]
+ const tails=[stolePanel(chest,m.trim),stolePanel(chest,m.wrap)]
  // Continuous skinned bare arms & hands (exact original joint coordinates; single left-wrist kada)
  const arm=s=>mahaveerV10.buildBareArm(chest,s)
  // Crossed back mounts follow the torso through turns, jumps and dodges.
- const rack=group(chest,0,.44,.46)
- const swordMount=group(rack,.54,.58,0),bowMount=group(rack,-.06,-.16,.15)
- swordMount.rotation.z=2.46
- bowMount.rotation.set(0,PI/2,.72,'ZXY')
+ const {rack,swordMount,bowMount}=backHarness(chest,m)
  const right=arm(1),left=arm(-1),blade=group(swordMount)
- for(const side of [-1,1]){
-  const clip=group(chest,side*.22,.49,.363)
-  clip.rotation.z=side>0?-.6:.72
-  box(clip,0x402c23,0,0,0,.21,.114,.119)
-  for(const x of [-.077,.077])box(clip,gold,x,0,.059,.024,.127,.021)
- }
  regalia(chest,legs,right,left)
  const tip=group(blade,.48*.405,(4.08+1.78)*.405,0)
  const trail=[ribbon(body,32,0x00a6ff,.64),ribbon(body,32,0xddffff,.98),ribbon(body,32,0x3bfff3,.94)]
  for(let mesh of trail)mesh.material.blending=T.AdditiveBlending
- for(let tail of tails){tail.material.dispose();tail.material=tail===tails[0]?m.trim:m.wrap;tail.castShadow=true}
  root.traverse(o=>{
   if(!o.isMesh||!o.material.isMeshStandardMaterial)return
   if(!o.material.map&&!o.material.bumpMap&&!o.material.normalMap&&!o.material.envMap){

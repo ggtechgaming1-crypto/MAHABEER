@@ -1018,7 +1018,6 @@ const veerGait={
    const elX=.24+w*(lerp(.76+.58*q,.57,fast)+armScale*((.14+.12*q)*forwardDrive-(.04+.04*q)*backDrive))
    arm.elbow.rotation.set(elX,0,-sign*.09*fast*w)
   }
-  h.rack.rotation.x=-.20-w*(.11+.19*q+.026*step)
  }
 }
 
