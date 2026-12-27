@@ -914,14 +914,14 @@ const sampleSupport=strideTrack([
 // Movement is sampled after collision resolution. Never push the player,
 // update a hitbox or advance the gameplay clock from the animation.
 const veerGait={
- support:new Float32Array(2),samples:[new Float32Array(7),new Float32Array(7)],handLag:0,
+ support:new Float32Array(2),samples:[new Float32Array(7),new Float32Array(7)],handLag:0,runMix:0,
  phase:0,pace:0,drive:0,weight:0,bank:0,load:0,brake:0,dx:0,dz:-1,
  ac:n=>Math.acos(clamp(n,-1,1)),
  feet:[{hip:new V(),upper:new T.Quaternion()},{hip:new V(),upper:new T.Quaternion()}],handoff:0,sole:new T.Quaternion(),ankle:new T.Quaternion(),
  headNet:new T.Quaternion(),headDamped:new T.Quaternion(),
  reset(){
   this.handoff=0
-  this.pace=this.drive=this.bank=this.weight=this.load=this.brake=0
+  this.runMix=this.pace=this.drive=this.bank=this.weight=this.load=this.brake=0
   this.phase=.22;this.dx=0;this.dz=-1
   for(const foot of this.feet)foot.planted=false
  },
@@ -976,6 +976,11 @@ const veerGait={
    if(this.weight<=dt*7.85){this.dx=vx/d;this.dz=vz/d}
    this.dx=lerp(this.dx,vx/d,blend);this.dz=lerp(this.dz,vz/d,blend)
   }
+  // Ramp in and out of the sprint independently of the stick response.
+  // A sudden reversal should narrow the step rather than split the legs.
+  const facing=-this.dz*cos(h.body.rotation.y)-this.dx*sin(h.body.rotation.y)
+  const target=ease((this.pace-2.85)/2.54)*ease((facing-.23)/.63)
+  this.runMix+=clamp(target-this.runMix,-dt*8,dt*7)
   const prevPhase=this.phase
   const phaseStep=moving?d/this.length():dt*1.08
   this.phase=(this.phase+phaseStep)%1
@@ -999,13 +1004,15 @@ const veerGait={
  pose(h,legsOnly=false){
   const lerp=T.MathUtils.lerp
   const c=cos(h.body.rotation.y),s=sin(h.body.rotation.y)
-  const side=this.dx*c-this.dz*s,front=-this.dz*c-this.dx*s
-  const q=this.drive,w=ease(this.weight),fast=legsOnly?0:this.fastBlend()
+  const side=(this.dx*c-this.dz*s)*(1-.68*this.runMix)
+  const forward=-this.dz*c-this.dx*s
+  const front=lerp(forward,1,this.runMix*.62)
+  const q=this.drive,w=ease(this.weight),burst=this.fastBlend(),fast=legsOnly?0:burst
   const settle=1-.54*fast, cut=this.brake*w
   // Preserve double support at walking speed and the existing lateral
   // gait when targeting. Blend at the ankle, before the shared IK solve.
-  const athletic=w*ease((this.pace-2.85)/2.54)*ease((front-.23)/.63)
-  const burst=this.fastBlend(),support=this.support
+  const athletic=w*this.runMix
+  const support=this.support
   if(athletic>0)sampleSupport(2*this.phase%1,support)
   const length=this.length()
   const walkDuty=lerp(.568,.224,q),duty=lerp(walkDuty,.25,athletic)
@@ -1025,39 +1032,39 @@ const veerGait={
    const phase=(this.phase+.5*i)%1
    const u=clamp((phase-duty)/(1-duty),0,1)
    const stance=phase/duty,arc=sin(PI*u)
-   // Replant under the hip without reaching past the knee's extension
-   // limit just before touchdown. Preserve velocity at both boundaries.
-   const arc2=u*(1-u)
-   // Heel trails the hip on recovery. Bring the shin through later, then
-   // match ground speed before touchdown (zero slope at both endpoints).
-   const swing=ease(u)+arc2*arc2*((1.15+1.05*q)*(1-2*u)-.38*q)
-   const along=length*(.46*duty-phase+swing)*(1-.28*cut)
-   const toeOff=ease((stance-.56)/.44)*(1-ease((u-.22)/.58))
-   const heelStrike=(1-ease(stance/.22))+ease((u-.72)/.28)
-   // Crisp plantar-flexion push-off and athletic dorsiflexion before strike.
-   f.pitch=w*(.32+.68*Math.max(0,front))*((.24-.14*q)*heelStrike-(.41+.355*q)*toeOff-(.20+.26*q)*sin(PI*ease(u/.56)))
+   // Keep the previous walking and strafe paths. Skip their swing
+   // computation entirely at a steady run.
+   let along=0,lift=0
    const sample=this.samples[i]
+   if(athletic<1){
+    const arc2=u*(1-u)
+    const swing=ease(u)+arc2*arc2*((1.15+1.05*q)*(1-2*u)-.38*q)
+    along=length*(.46*duty-phase+swing)*(1-.28*cut)
+    const toeOff=ease((stance-.56)/.44)*(1-ease((u-.22)/.58))
+    const heelStrike=1-ease(stance/.22)+ease((u-.72)/.28)
+    f.pitch=w*(.32+.68*Math.max(0,front))*((.24-.14*q)*heelStrike-(.41+.355*q)*toeOff-(.20+.26*q)*sin(PI*ease(u/.56)))
+    lift=w*arc*arc*(.084+(.10+.13*fast+.092*Math.max(0,front))*q)*(1+.68*cos(PI*u))*(1-.33*cut)
+   }
    if(athletic>0){
     sampleRun(phase,sample)
-    f.pitch=lerp(f.pitch,sample[1]*(.85+.15*burst),athletic)
+    const pitch=sample[1]*(.85+.15*burst)
+    f.pitch=athletic===1?pitch:lerp(f.pitch,pitch,athletic)
    }
    const sn=sin(f.pitch),cs=cos(f.pitch)
-   const edge=sn>0?.126:-.258
-   const heelKick=w*arc*arc*(.084+(.10+.13*fast+.092*Math.max(0,front))*q)*(1+.68*cos(PI*u))*(1-.33*cut)
-   f.y=.152*cs+edge*sn+.004+heelKick
+   // The ankle rolls around the toe or heel of the boot's bottom ring.
+   const edge=lerp(sn>0?.126:-.258,sn>0?.114:-.246,athletic)
+   const rollZ=.147*sn+edge*(1-cs)
    f.x=sign*(.251-.087*w+.035*arc*w+.052*w*Math.abs(side)+.081*cut)+w*side*along*.78
    if(f.x*sign<.064)f.x=sign*.064
-   const rollZ=.147*sn+edge*(1-cs)
    f.z=sign*(.036*(1-w)+.075*w*Math.abs(side))-w*front*along+rollZ+.125*q*w*arc*arc*front
    if(athletic>0){
     const travel=length*sample[0]*(1-.22*cut)
-    // Rotate the boot about its actual contact edge. The ankle retreats
-    // as the heel rises, leaving the toe stationary until release.
     const lateral=sign*(.132+.046*arc*arc+.074*cut)-side*travel
     f.x=lerp(f.x,sign*Math.max(.064,lateral*sign),athletic)
     f.z=lerp(f.z,travel*front+rollZ,athletic)
-    f.y=lerp(f.y,.147*cs+(sn>0?.114:-.246)*sn+.003+sample[2]*(.68+.32*burst),athletic)
+    lift=lerp(lift,sample[2]*(.68+.32*burst),athletic)
    }
+   f.y=lerp(.152,.147,athletic)*cs+edge*sn+lerp(.004,.003,athletic)+lift
    // Ground-contact foot locking prevents sliding/skating during turns & acceleration.
    if(phase<duty&&w>.08){
     if(!f.planted){
@@ -1106,7 +1113,7 @@ const veerGait={
   this.handLag=cos(a-.94)
   if(athletic>0){
    const lead=this.samples[0],trail=this.samples[1]
-   lean=lerp(lean,support[1]-.064*(1-burst)+.138*this.load+.031*cut,athletic)
+   lean=lerp(lean,support[1]+.041*burst-.064*(1-burst)+.138*this.load+.031*cut,athletic)
    turn=lerp(turn,.086*(lead[4]-trail[4])+.14*this.bank-.06*side,athletic)
    this.handLag=lerp(this.handLag,.5*(lead[6]-trail[6]),athletic)
   }
@@ -1132,12 +1139,11 @@ const veerGait={
    const shX=-.055-.17*q*w+reach*pump-.055*w*this.load+.018*idle*sign*breath
    const shY=w*(-sign*(.095+.061*q+.064*pump)-.085*side)
    const shZ=sign*(.091+.047*w-.043*w*pump+cut*(.12+.24*outside))-.049*w*side
-
    const elX=.26+.012*sign+w*(.145+.62*q+.115*fast+(.065+.18*q)*follow-.11*cut)
    // The right arm leads with the left thigh. Keep elbow flexion
    // through the backswing and let the wrist follow the shoulder.
    const keys=this.samples[sign>0?0:1]
-   arm.shoulder.rotation.set(lerp(shX,keys[4]*(.81+.19*burst),athletic),
+   arm.shoulder.rotation.set(lerp(shX,keys[4]*(.81+.19*burst)+.041*burst,athletic),
     lerp(shY,-sign*(.131+.084*keys[4])-.06*side,athletic),
     lerp(shZ,sign*(.125-.074*keys[4]+.13*cut),athletic),'YXZ')
    arm.elbow.rotation.set(lerp(elX,keys[5]-.149*(1-burst),athletic),0,-sign*(.091-.064*w+.066*w*pump))

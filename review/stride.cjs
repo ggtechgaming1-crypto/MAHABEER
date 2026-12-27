@@ -64,6 +64,26 @@ for(let i=0;i<Number(process.env.FRAMES||120);i++){
  frames.push(data)
 }
 fs.writeFileSync(path.join(dir,'frames.json'),JSON.stringify(frames))
+// Check contacts in world space. Test the lowest rim of the boot, not
+// the ankle pivot, which must move when the player rolls onto the toe.
+const gaps=frames.map(({feet})=>Math.min(...feet.flatMap(k=>[k.toe[1],k.heel[1]])))
+const knees=frames.flatMap(({feet})=>feet.map(k=>k.knee[1]))
+const heads=frames.map(f=>f.head[1])
+const floatCount=gaps.filter(y=>y>.02).length
+const drift=[]
+for(let i=1;i<frames.length;i++)for(let j=0;j<2;j++){
+ const a=frames[i-1].feet[j],b=frames[i].feet[j]
+ const tip=a.toe[1]<=a.heel[1]?'toe':'heel'
+ if(Math.max(a[tip][1],b[tip][1])<.005&&tip===(b.toe[1]<=b.heel[1]?'toe':'heel'))
+  drift.push(Math.hypot(a[tip][0]-b[tip][0],a[tip][2]-b[tip][2]))
+}
+console.log('stride metrics',JSON.stringify({floatCount,peakClearance:Math.max(...gaps),kneeDrive:Math.max(...knees),headTravel:Math.max(...heads)-Math.min(...heads),maxDrift:Math.max(...drift)}))
+if(!process.env.ROOT||process.env.ROOT==='www'){
+ assert(drift.length>frames.length*.20&&Math.max(...drift)<.012)
+ assert(Math.min(...gaps)>=0&&Math.max(...gaps)>.13)
+ assert(floatCount>frames.length*.20&&floatCount<frames.length*.55)
+ assert(Math.max(...knees)>.9&&Math.max(...heads)-Math.min(...heads)<.12)
+}
 await ok('!graphicsLost&&r.getContext().getError()===0')
 assert.deepEqual(errors,[])
 console.log('PASS offline gameplay and fixed side views, 60 Hz, 9.2 units/s')

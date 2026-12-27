@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Original playable build for matched comparisons
+      - name: Previous movement build for matched comparisons
         uses: actions/checkout@v4
         with:
           persist-credentials: false
           path: original
-          ref: 6f47cc607646a0d6f31496dcc112cde827aa9dc5
+          ref: 518766bda3f1c49b8e7b0ea8ad752151b8456cbe
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -28,7 +28,7 @@ jobs:
       - name: Test the updated game
         run: node review/landscape.cjs
       - name: Prepare comparison frames
-        run: ORIGINAL=6f47cc607646a0d6f31496dcc112cde827aa9dc5 node review/compare.cjs
+        run: ORIGINAL=518766bda3f1c49b8e7b0ea8ad752151b8456cbe node review/compare.cjs
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('review/landscape.cjs') != ''
         with:
