@@ -349,11 +349,9 @@ const lobby=(()=>{
  function launchSelected(){
   toggleModal(false);
   cam.clearViewOffset();
-  if(selected===0&&typeof openingPrologue!=='undefined'){
-   openingPrologue.start(()=>begin(0,true));
-  }else{
-   begin(selected,false);
-  }
+  // Chapter 1 owns its complete prologue/descent/tutorial sequence in enter().
+  // Do not check the obsolete openingPrologue name or run the prologue twice.
+  begin(selected,selected===0);
  }
 
  function refresh(){

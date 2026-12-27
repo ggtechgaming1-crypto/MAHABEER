@@ -280,7 +280,7 @@ $('chapters').onclick=()=>{
   const button=document.createElement('button')
   button.disabled=i===10?false:i===9?!chapterTen.available():i===8?!kaal.won:i===7?!kaal.available():i===6?!solar.owned:i>unlocked&&i!==5
   button.innerHTML='<b>'+String(i+1).padStart(2,'0')+'</b>'+name+'<small>'+(button.disabled?'बंद':i===10?'महानाग बॉस  ▶':i===8?'महाकाल त्रिशूल  ▶':i===7?kaal.route():i===6?(solar.checkpoint?'बॉस  ▶':'सूर्य भाला  ▶'):'▶')+'</small>'
-  button.onclick=()=>begin(i);routes.append(button)
+  button.onclick=()=>begin(i,i===0);routes.append(button)
  })
  const back=document.createElement('button');back.id='routesBack';back.textContent='वापस';back.onclick=()=>routes.hidden=true;routes.append(back)
 }
@@ -290,7 +290,11 @@ function begin(index=0,opening=false){
  unlock();stats={max:100,blade:1,shot:1,wind:false,armor:1,drain:0,voltage:1}
  score=kills=gameTime=0;bestRank=-1;Object.assign(stats,loadouts[index]||(index===9?loadouts[8]||loadouts[7]||loadouts[6]:index===8?loadouts[7]||loadouts[6]:index===7?loadouts[6]:null)||(index===5?loadouts[4]:null));enter(index,false,opening)
 }
-$('start').onclick=()=>difficulty.open()
+// The legacy home Start button opens the lobby, never a chapter directly.
+$('start').onclick=()=>{
+ if(typeof lobby!=='undefined'){menu('title');return}
+ difficulty.open()
+}
 $('help').onclick=()=>menu('guide')
 $('sound').onclick=()=>{
  muted=!muted;if(voice)voice.muted=muted;abyss.mute();line.muted=muted;chant.muted=muted;skyCall.muted=muted;$('speaker').setAttribute('href',muted?'#soundOff':'#soundOn')
