@@ -40,7 +40,7 @@ const bossRankPlay=(()=>{
  }
 
  let hudEl=null,reticleEl=null,switchBtn=null,resultEl=null,styleInjected=false
- let manualStoryTarget=null
+ let storyTarget=null
  const proxies={}
  const _v1=new V(),_v2=new V()
 
@@ -357,25 +357,29 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
   }
   // Story Mode: manual enemy target cycling!
   const alive=enemies.filter(e=>e&&e.hp>0&&!e.shifting)
-  if(!alive.length){manualStoryTarget=null;return null}
-  const idx=alive.indexOf(manualStoryTarget)
-  manualStoryTarget=alive[(idx+1)%alive.length]
+  if(!alive.length){storyTarget=null;return null}
+  const idx=alive.indexOf(getAimTarget())
+  storyTarget=alive[(idx+1)%alive.length]
   if(typeof tone==='function')tone(480,700,.08,.05,'sine')
-  if(typeof face==='function')face(hero,manualStoryTarget.p)
+  if(typeof face==='function')face(hero,storyTarget.p)
   say('लक्ष्य बदला गया',.9)
-  return manualStoryTarget
+  return storyTarget
  }
 
  function getAimTarget(){
-  if(place===11&&st.active&&!st.finished){
-   if(st.intro)return null
-   return ensureValidTarget()
+  if(place===11)return st.active&&!st.finished&&!st.intro?ensureValidTarget():null
+  // Acquire the closest live enemy once, then retain the same target until
+  // it is defeated, removed, or the player taps Aim Switch.
+  if(storyTarget&&enemies.includes(storyTarget)&&storyTarget.hp>0&&!storyTarget.shifting)return storyTarget
+  storyTarget=null
+  if(place<0)return null
+  let best=Infinity
+  for(const enemy of enemies){
+   if(!enemy||enemy.hp<=0||enemy.shifting)continue
+   const d=hero.p.distanceToSquared(enemy.p)
+   if(d<best){best=d;storyTarget=enemy}
   }
-  if(manualStoryTarget&&enemies.includes(manualStoryTarget)&&manualStoryTarget.hp>0&&!manualStoryTarget.shifting){
-   return manualStoryTarget
-  }
-  manualStoryTarget=null
-  return null
+  return storyTarget
  }
 
  function onHit(e,raw,kind,source){
@@ -633,7 +637,7 @@ body.bossRankIntro #hud,body.bossRankIntro #touch,body.bossRankIntro #pause,body
  return {
   state:st,
   start,tick,clear,onHit,
-  getAimTarget,cycleAimTarget,syncSwitchButtonVisibility,
+  getAimTarget,cycleAimTarget,syncSwitchButtonVisibility,clearStoryTarget:()=>{storyTarget=null},
   HAND_KEYS,LABELS,HAND_MAX_HP
  }
 })()

@@ -864,7 +864,11 @@ const tumble={
   const delta=Math.atan2(sin(yaw-dodgeYaw),cos(yaw-dodgeYaw))
   // Align smoothly toward dodge direction and hold through recovery into combat stance.
   const yawBlend=ease(u/.18)*(1-ease((u-.82)/.18)*.35)
-  h.body.rotation.y=dodgeYaw+delta*yawBlend
+  const target=nearest()
+  // During a combat dodge retain target-relative body yaw, instead of
+  // rotating away with a retreating roll. Free exploration is unchanged.
+  if(target&&target.p.distanceToSquared(h.p)>.0064)face(h,target.p)
+  else if(!target)h.body.rotation.y=dodgeYaw+delta*yawBlend
   h.body.position.y=0
   // Low athletic crouch on launch & recovery, compact coiled torso during shoulder roll.
   h.chest.position.set(

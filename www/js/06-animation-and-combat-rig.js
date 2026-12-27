@@ -544,7 +544,8 @@ const archery={
    $('summon').hidden=false;$('fire').classList.add('drawing')
   }
   if(this.spoken){
-   if(!enemies.includes(this.focus))this.focus=nearest()
+   // Keep the bow on the same live target as melee and the manual switch.
+   this.focus=nearest()
    if(this.focus)face(hero,this.focus.p)
    if(!this.redReady&&this.age>=CHARGE_TIMING.agni){
     this.redReady=true;tone(164,504,.28,.1);hiss(720,2560,.24,.17)
@@ -554,7 +555,7 @@ const archery={
  },
  launch(power){
   // A charged shot into empty space still flies, but has no target rig.
-  const target=power&&enemies.includes(this.focus)?this.focus:nearest()??(power?null:puzzle.target())
+  const target=nearest()??(power?null:puzzle.target())
   const triple=power&&this.age>=CHARGE_TIMING.agni
   chargeLesson.action('bow',triple?3:power?2:1)
   if(triple){agni.start(target);return}

@@ -472,6 +472,7 @@ function pointToSeal(){
  tag.hidden=cinematic()
 }
 function clearScene(){
+ if(typeof bossRankPlay!=='undefined')bossRankPlay.clearStoryTarget()
  if(typeof prologueScroll!=='undefined'&&prologueScroll.active)prologueScroll.stop()
  grabMove.stop(true)
  if(gateFilm.playing)gateFilm.end()
@@ -786,6 +787,7 @@ function nearest(){
  if(typeof bossRankPlay!=='undefined'){const bt=bossRankPlay.getAimTarget();if(bt)return bt}
  let target,dist=Infinity
  for(let e of enemies){
+  if(!e||e.hp<=0||e.shifting)continue
   let d=e.p.distanceToSquared(hero.p)
   if(d<dist){target=e;dist=d}
  }
@@ -1182,13 +1184,15 @@ function control(dt){
  clampPosition(p)
  run+=((stepping?0:Math.min(1,hypot(p.x-startX,p.z-startZ)/Math.max(.0001,dt*(swing>0?5.6:8.85))))-run)*Math.min(1,dt*12);stride+=dt*14*run
  const dist=e=>p.distanceTo(e.p)
- enemies.sort((a,b)=>dist(a)-dist(b));let target=enemies[0]
- if(!stepping&&swing<=0&&!archery.spoken&&!rain.casting){
-  const look=dash>0?direction:m>.1&&(!target||dist(target)>3.1)&&!keys.KeyK?motion:target?target.p.clone().sub(p):null
-  if(look){
-   let delta=Math.atan2(-look.x,-look.z)-hero.body.rotation.y
-   hero.body.rotation.y+=Math.atan2(sin(delta),cos(delta))*Math.min(1,dt*16)
-  }
+ enemies.sort((a,b)=>dist(a)-dist(b));const target=nearest()
+ // Translation is independent of facing in combat: reverse and lateral
+ // movement remain backpedal/strafe, with the selected enemy kept in aim.
+ if(target&&!rain.casting){
+  const dx=target.p.x-p.x,dz=target.p.z-p.z
+  if(dx*dx+dz*dz>.0064)face(hero,target.p)
+ }else if(!stepping&&swing<=0&&!archery.spoken&&!rain.casting&&m>.1){
+  const delta=Math.atan2(-motion.x,-motion.z)-hero.body.rotation.y
+  hero.body.rotation.y+=Math.atan2(sin(delta),cos(delta))*Math.min(1,dt*16)
  }
  swing-=dt;shot-=dt;chain-=dt
  arsenal.step(dt)
@@ -1660,11 +1664,12 @@ function camera(dt){
  attackZoom+=((attacking?1:0)-attackZoom)*(1-Math.exp(-dt*(attacking?10.5:4.6)))
  // Open-world gentle auto-follow: when moving (and not manually dragging camera), softly align behind character.
  if(place!==11&&state==='play'&&!cinematic()&&orbit.id===null&&!archery.drawing&&!arsenal.held){
-  const spd=hypot(moveVel.x,moveVel.z)
-  if(spd>2.0){
+  const spd=hypot(moveVel.x,moveVel.z),locked=nearest()
+  if(locked||spd>2.0){
    const diff=Math.atan2(sin(hero.body.rotation.y-orbit.yaw),cos(hero.body.rotation.y-orbit.yaw))
-   // Follow smoothly on side/forward turns without fighting backwards walk
-   if(Math.abs(diff)<2.15)orbit.yaw+=diff*(1-Math.exp(-dt*1.85))
+   // While locked, follow the selected enemy even at rest; manual camera
+   // drag remains available, and free exploration keeps its old follow.
+   if(locked||Math.abs(diff)<2.15)orbit.yaw+=diff*(1-Math.exp(-dt*(locked?5.6:1.85)))
   }
  }
  const stageScale=place==2||place===3&&wave===3?1.16:1

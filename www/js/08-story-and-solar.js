@@ -1583,7 +1583,7 @@ const solar={
  cast(){
   if(!this.usable()){say('सूर्य भाला  ◆  अध्याय 6 में सूर्यदेव का वरदान',2);return false}
   if(this.left>0||cinematic()||!enemies.length||puzzle.active&&puzzle.count<3)return false
-  this.target=place===11&&typeof bossRankPlay!=='undefined'?bossRankPlay.getAimTarget():enemies.reduce((chosen,e)=>e.hp>0&&!e.shifting&&(!chosen||chosen.p.distanceToSquared(hero.p)>e.p.distanceToSquared(hero.p))?e:chosen,null)
+  this.target=nearest()
   if(!this.target)return false
   this.left=this.period;this.hud();story.start('sunSpear');return true
  },
