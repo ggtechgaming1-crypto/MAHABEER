@@ -30,3 +30,9 @@ Phase 1 APK and checks passed, https://github.com/ggtechgaming1-crypto/MAHABEER/
 ### Phase 3
 Refine foliage, seed heads, stratified ridges, chipped rocks, shrine woodwork, curved waterfall sheets and scrolling molten crust. Seeded procedural art in 03 and 14. Geometry batches do not enter collision lists.
 V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
+
+Phase 2 APK passed https://github.com/ggtechgaming1-crypto/MAHABEER/actions/runs/52163722278/artifacts/17997133632. Phase 3 checked views 1, 3 and rank in offline Chrome. Waterfall and lava motion not established by stills. APK https://github.com/ggtechgaming1-crypto/MAHABEER/actions/runs/52163915274/artifacts/17996963280.
+
+### Phase 4
+Theme the early shrine gates, ravine and volcanic banks, celestial rings, eclipse parapet, ruined passes, Raktabeej citadel and summit. Reuse procedural meadow cards, microdetail and instanced geometry. Keep Chapter 11 as the reference.
+V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.

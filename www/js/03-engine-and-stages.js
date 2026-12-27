@@ -553,12 +553,12 @@ function loadStage(index){
   const hw=isDwarpal?13.2:width/2,hd=isDwarpal?12.4:depth/2,cz=isDwarpal?-2:0
   // 280x280 high-detail vertex-colored terrain apron seamlessly connecting courtyard edges to distant mountains.
   const early=index>=0&&index<3
-  const tSeg=early?(handheld?76:100):(handheld?38:64),tGeo=new T.PlaneGeometry(280,280,tSeg,tSeg)
+  const tSeg=early?(handheld?76:100):(handheld?56:80),tGeo=new T.PlaneGeometry(280,280,tSeg,tSeg)
   tGeo.rotateX(-PI/2)
   const pos=tGeo.attributes.position
   const colArr=new Float32Array(pos.count*3)
   const cLow=new T.Color(valleyColor),cMid=new T.Color(terrColor),cHi=new T.Color(ridgeColor),cTmp=new T.Color()
-  const terrainNoise=early?earlyChapterScenery.field(281+index):null
+  const terrainNoise=earlyChapterScenery.field(281+index)
   if(early){const palette=earlyChapterScenery.themes[index].ridge;cLow.set(palette[0]);cMid.set(palette[1]);cHi.set(palette[2])}
   for(let i=0;i<pos.count;i++){
    const vx=pos.getX(i),vz=pos.getZ(i)
@@ -585,7 +585,7 @@ function loadStage(index){
      y=inFrontGate?-1.45:(-2.4*(1-rim)+baseEdge*rim+hill*(7.2+wave*1.45)+rim*sin(vx*.28)*cos(vz*.24)*.32)
     }
    }
-   if(early&&distOut>5&&!(Math.abs(vx)<8&&Math.abs(vz)>hd&&Math.abs(vz)<hd+22)){
+   if((early||index>=4)&&distOut>5&&!(Math.abs(vx)<8&&Math.abs(vz)>hd&&Math.abs(vz)<hd+22)){
     const rise=earlyChapterScenery.smooth((distOut-5)/17)
     y+=rise*((terrainNoise(vx*.14,vz*.14)-.45)*6+(terrainNoise(vx*.36,vz*.31)-.5)*2.8)
    }
@@ -593,7 +593,7 @@ function loadStage(index){
    const hNorm=clamp((y+3.0)/11.5,0,1)
    if(hNorm<.45)cTmp.copy(cLow).lerp(cMid,hNorm/.45)
    else cTmp.copy(cMid).lerp(cHi,(hNorm-.45)/.55)
-   if(early)cTmp.multiplyScalar(.76+.45*terrainNoise(vx*.19,vz*.19)+.13*terrainNoise(vx*.52,vz*.52))
+   cTmp.multiplyScalar(.76+.45*terrainNoise(vx*.19,vz*.19)+.13*terrainNoise(vx*.52,vz*.52))
    colArr[i*3]=cTmp.r;colArr[i*3+1]=cTmp.g;colArr[i*3+2]=cTmp.b
   }
   tGeo.setAttribute('color',new T.BufferAttribute(colArr,3))
@@ -675,6 +675,7 @@ function loadStage(index){
   stage.add(o)
  }
  if(index>=0&&index<3){earlyChapterScenery.build(index,width,depth);eaveDetails(index)}
+ if(index>=0&&index!==10)earlyChapterScenery.accents(index)
  if(index>=0)finishCourt(index)
  flakes=new T.InstancedMesh(rock,mats[flame]??new T.MeshBasicMaterial({color:flame}),240)
  flakes.material=index===11?(mats['#ffd2a0']??=new T.MeshBasicMaterial({color:0xffd2a0})):index===10?(mats['#4dffaa']??=new T.MeshBasicMaterial({color:0x4dffaa})):index===9?(mats['#ff7042']??=new T.MeshBasicMaterial({color:0xff7042})):index>=5?(mats['#ffdb78']??=new T.MeshBasicMaterial({color:0xffdb78})):ice?mats[flame]:mats[fire]
@@ -690,7 +691,7 @@ function loadStage(index){
 const dummy=new T.Object3D
 function breeze(dt,t){
  if(stage?.userData.lavaFlow)stage.userData.lavaFlow.offset.y=t*.091
- if(place>=0&&place<3&&stage.userData.earlyChapterWind)stage.userData.earlyChapterWind.value=t
+ if(place>=0&&stage.userData.earlyChapterWind)stage.userData.earlyChapterWind.value=t
  if(place===9)bloodWorld.weather()
  if(place===11)bossRankStage.weather(dt,t)
  else if(place===10)nagaWorld.weather()
@@ -1151,7 +1152,121 @@ const earlyChapterScenery=(()=>{
   // The existing 360-degree sky is kept. Layered, cool/warm distant terrain
   // is enhanced via the original apron mesh rather than a second floating slab.
  }
- return {build,themes,field,smooth}
+ // Small themed accents are drawn as batches, independent of game state.
+ // Work in ground-local extents so the narrower bridge and moving slabs
+ // never inherit the rectangular court dressing.
+ function accents(id){
+  const rng=seeded(82381+id),owned=[],keep=o=>{owned.push(o);return o}
+  stage.addEventListener('removed',()=>{for(const o of owned)o.dispose()})
+  const rows=[],chips=[],tufts=[],lines=[],spires=[]
+  const summit=id===11
+  const hot=id===2||id===3||id===4
+  const b=themes[id===1||id===7?1:hot||id===9?2:0]
+  const wind=stage.userData.earlyChapterWind??={value:0}
+  const half=summit?12:ground.scale.x*.5,back=ground.position.z,depth=ground.scale.y*.5
+  const slate=[0x755349,0x92b9d3,0x53333a,0x423648,0x352632,0xc8ae91,0xbd804f,0x667d84,0x846354,0x573846,0,0x817471][id]
+  const metal=[0xeaaa54,0xb4e5fa,0xc66b32,0x9a7353,0xa3694a,0xf7cf85,0xffce74,0x8da8bb,0xce934c,0xb66c57,0,0xb79471][id]
+  const theme={...b,name:'court'+id,floor:id===5?[.97,.91,.83]:id===7?[.69,.76,.8]:id===9?[.88,.66,.68]:[.84,.76,.7]}
+  if(id>=3&&!summit)floorDetail(theme,keep)
+  if(id===6||id===7||summit){
+   theme.grassBase=['#343624','#47492d','#5a6238','#435236']
+   theme.grassMid=id===7?'#667964':'#81834a'
+   theme.grassTips=['#c8b673','#99ab6f','#afb880','#b9a161','#dde0ac']
+  }
+  const tuft=(x,z,sz)=>{
+   const a=rng()*PI
+   for(let k=0;k<2;k++)tufts.push([x,.004,z,sz*1.8,sz,1,0xffffff,a+k*PI/2])
+  }
+  if(summit){
+   for(let k=0;k<118;k++){
+    const a=rng()*TAU,d=11.65+rng()*1.25
+    const x=cos(a)*d,z=2.4+sin(a)*d*.76
+    if(z<-4.2||z>11.65)continue
+    tuft(x,z,.12+.25*rng())
+    if(k%3===0)chips.push([x,.042,z,.21,.105,.31,slate,a])
+   }
+  }
+  for(const sign of [-1,1]){
+   const x=sign*(half-.38)
+   if(!summit)for(let k=0;k<94;k++){
+    const z=back+(rng()-.5)*(depth*2-2),p=x-sign*rng()**3*1.3
+    const s=.042+rng()**3*.154
+    if(id!==5)chips.push([p,.014,z,s*1.45,s*.51,s,slate,rng()*TAU])
+    if([6,7,8,9].includes(id))tuft(p,z,.095+.21*rng())
+   }
+   if(id<3){
+    // The front shrine. Bronze tracing, carved gable, hanging votive
+    // plaques, a snow cap on Him Setu and burnt rafters at the volcano.
+    const z=-reach-1,roof=id===1?0xcbdce6:id===2?0x462934:0x413136
+    for(let i=0;i<=12;i++){
+     const u=i/12,y=7.63+.78*u*u
+     rows.push([sign*(.25+i*.49),y,z,.56,.18,1.38,roof,0,0,sign*u*.23],
+       [sign*(.25+i*.49),y-.136,z+.69,.53,.08,.075,metal,0,0,sign*u*.23])
+     if(i%3===0&&i)rows.push([sign*i*.44,5.015,z,.155,.53,.14,metal,0,0,.23*sign])
+    }
+    for(let j=0;j<6;j++){
+     const xx=sign*(5.8+j*1.47)
+     rows.push([xx,2.65,z,.44,.19,.48,metal],[xx,1.75,z,.47,1.95,.45,roof])
+    }
+    if(id===1)for(let i=0;i<31;i++){
+     const h=.16+.58*rng()
+     spires.push([sign*(.7+4.6*rng()),5.26-h*.5,z+.28,.067,h,.067,0xb9e5f6,0,PI])
+    }
+   }else if(id===3||id===4){
+    // Fractured fluted basalt above the river, outboard of both routes.
+    for(let j=0;j<35;j++){
+     const z=back+(rng()-.5)*depth*2.36,p=sign*(half+2+rng()*3)
+     const h=(id===3?4:6)+rng()*4.7,base=id===3?-3:-1.4
+     rows.push([p,base+h*.5,z,1.07,h,1.12,slate,rng()*.35,0,-.09*sign])
+     lines.push([p-sign*.57,base+h*.29,z,.055,h*.54,.055,id===3?0xb94820:0xff8832,0,0,-.09*sign])
+    }
+    if(id===3)for(let k=0;k<7;k++){
+     const z=11+k*2
+     rows.push([sign*4.8,.48,z,.23,6.72,.22,0x352833])
+     for(let j=0;j<4;j++)rows.push([sign*4.8,2.2+j*.36,z,.35,.105,.36,metal])
+    }
+   }else if(id===5){
+    // Celestial rings suspended beyond the marble balustrade.
+    for(let j=0;j<3;j++){
+     const z=-19+j*14,p=sign*25
+     for(let k=0;k<28;k++){
+      const a=TAU*k/28
+      rows.push([p,5+cos(a)*4,z+sin(a)*4,.21,.17,.85,k%4?metal:0xffefdc,0,a])
+      if(k%4===0)lines.push([p,5+cos(a)*3.6,z+sin(a)*3.6,.21,.48,.12,0xffdc91,0,a])
+     }
+    }
+   }else if(id===6){
+    // Sunlit sandstone parapet with alternating merlons.
+    for(let i=0;i<27;i++){
+     const z=-18+1.46*i
+     rows.push([sign*15.67,1.21,z,1.19,.11,1.44,0xd4a166],[sign*15.67,1.39,z,.8,.34,.82,slate])
+    }
+   }else if(id===7||id===8){
+    for(let i=0;i<24;i++){
+     const z=i*1.86-23,w=.38+rng()*.96,h=4+rng()*9
+     const p=sign*(19+3*rng())
+     chips.push([p,h*.19,z,w*1.8,h,w*2,slate,rng()*.45])
+     if(id===8)spires.push([p,h*.64,z,w,h*.6,w,metal])
+    }
+    // Bridge curb studs end at the court, below combat sightlines.
+    if(id===7)for(let j=0;j<16;j++)rows.push([3.76*sign,.048,8.49+j,.21,.15,.91,j%4?slate:metal])
+   }else if(id===9){
+    // Crimson buttresses outside Raktabeej's expanded play bounds.
+    for(let j=0;j<14;j++){
+     const z=-39+j*6
+     rows.push([sign*23.3,4,z,1.7,10,2.4,slate,0,0,-sign*.08])
+     for(let k=0;k<5;k++)rows.push([sign*23.3,8+k*.4,z,2-k*.22,.3,2.7-k*.25,k%2?slate:metal])
+     lines.push([sign*22.36,3.1,z,.09,4.2,.16,0xcf4330])
+    }
+   }
+  }
+  sceneryBatch(cube,facadeSurface,rows,'biome-architecture')
+  sceneryBatch(cone,facadeSurface,spires,'finials')
+  if(lines.length)sceneryBatch(cube,keep(new T.MeshBasicMaterial()),lines,'inlay')
+  if(chips.length)sceneryBatch(splitStone,keep(new T.MeshLambertMaterial({map:grain,vertexColors:true})),chips,'stratified-rim')
+  if(tufts.length)sceneryBatch(keep(new T.PlaneGeometry(1,1).translate(0,.5,0)),keep(leaves(keep(meadow(theme)),wind,.031,true)),tufts,'wind-grasses')
+ }
+ return {build,themes,field,smooth,accents}
 })()
 
 

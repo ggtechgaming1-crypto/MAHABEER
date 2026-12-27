@@ -376,18 +376,16 @@ const bossRankStage=(()=>{
   }
   rimRubble.instanceMatrix.needsUpdate=true;stage.add(rimRubble)
   // Scattered perimeter rocks & mountain grass tufts (leaving center arena wide open!)
-  const grassMat=track(new T.MeshStandardMaterial({color:0x4b5c34,roughness:.9,flatShading:true}))
+  const fragments=[]
   for(let i=0;i<34;i++){
    const ang=rand()*TAU,rx=cos(ang)*(9.2+rand()*3.1),rz=2.2+sin(ang)*(6.4+rand()*2.4)
    if(rz<frontEdge(rx)-.6||rz>11.2)continue
    const s=.18+rand()*.42
-   const st=put(stage,new T.Mesh(rock,stone),rx,s*.24,rz)
-   st.scale.set(s*1.6,s*.68,s*1.2);st.rotation.set(rand()*.3,rand()*TAU,rand()*.3)
-   if(i%2===0){
-    const tu=put(stage,new T.Mesh(cone,grassMat),rx+.22,s*.4,rz+.15)
-    tu.scale.set(.16,.42+rand()*.25,.16);tu.rotation.z=(rand()-.5)*.4
-   }
+   const yaw=rand()*TAU,rxTilt=rand()*.3,roll=rand()*.3
+   fragments.push([rx,s*.24,rz,s*1.6,s*.68,s*1.2,0x94887e,yaw,rxTilt,roll])
+   if(i%2===0){rand();rand()} // retain the original sequence for clouds and waterfall placement
   }
+  sceneryBatch(splitStone,track(new T.MeshLambertMaterial({map:grain,vertexColors:true})),fragments,'summit-shards')
  }
 
  function buildValleyAndWaterfalls(rand){
