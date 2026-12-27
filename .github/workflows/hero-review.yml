@@ -125,3 +125,34 @@ jobs:
           name: Mahaveer-The-Last-Guardian-v10-APK
           path: release-apk/Mahaveer-The-Last-Guardian-v10.apk
           retention-days: 30
+
+  stride:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      matrix:
+        sample: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: matrix.sample == 'before'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: original
+          ref: 518766bda3f1c49b8e7b0ea8ad752151b8456cbe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix review --no-save playwright-core@1.55.0
+      - name: Capture matched run at 60 Hz offline
+        env:
+          ROOT: ${{ matrix.sample == 'before' && 'original/www' || 'www' }}
+        run: node review/stride.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stride-${{ matrix.sample }}
+          path: stride-frames/
+          retention-days: 14

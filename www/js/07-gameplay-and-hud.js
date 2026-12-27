@@ -858,9 +858,63 @@ function clampPosition(p){
   p.z=clamp(z+(d?dz/d:0)*1.14,-reach,reach)
  }
 }
+// One stride per cycle. Build periodic Hermite segments once, outside the
+// frame loop. Limit slopes at extrema so the sole never dips below its path.
+function strideTrack(rows){
+ const n=rows.length,segments=[]
+ for(let i=0;i<n;i++){
+  const a=rows[i],b=rows[(i+1)%n],c=rows[(i+n-1)%n],d=rows[(i+2)%n]
+  const span=(x,y)=>y[0]-x[0]+(y[0]<x[0]?1:0)
+  const dt=span(a,b),coeff=[]
+  const slope=(x,y)=>x*y<=0?0:2*x*y/(x+y)
+  for(let j=1;j<a.length;j++){
+   const diff=b[j]-a[j],m=slope((a[j]-c[j])/span(c,a),diff/dt)*dt
+   const k=slope(diff/dt,(d[j]-b[j])/span(b,d))*dt
+   coeff.push(a[j],m,3*diff-2*m-k,m+k-2*diff)
+  }
+  segments.push({start:a[0],inv:1/dt,coeff})
+ }
+ return (phase,out)=>{
+  let i=n-1
+  while(i>0&&segments[i].start>phase)i--
+  const {start,inv,coeff}=segments[i],p=(phase-start)*inv
+  for(let j=0;j<coeff.length;j+=4)out[j/4]=coeff[j]+p*(coeff[j+1]+p*(coeff[j+2]+p*coeff[j+3]))
+ }
+}
+// Local -Z is forward. The first channel is the *unrolled* boot centre
+// in stride lengths. Its slope is one from touchdown through toe-off.
+// Phase   centre Z    pitch    sole clearance   hip lead   opposite arm X/elbow/wrist
+const sampleRun=strideTrack([
+ [0,       -.086,      .035,    0,              .069,      .565,1.54, .91], // contact
+ [.051,    -.035,      0,       0,              .054,      .428,1.49, .97],
+ [.112,     .026,     -.012,    0,              .028,      .165,1.38, .84], // load
+ [.173,     .087,     -.32,     0,              .001,     -.196,1.24, .54],
+ [.25,      .164,     -.955,    0,             -.025,     -.562,1.17, .13], // toe-off
+ [.303,     .204,    -1.13,     .152,          -.052,     -.864,1.23,-.25],
+ [.367,     .216,    -1.22,     .358,          -.068,     -.981,1.38,-.64], // flight
+ [.434,     .199,    -1.26,     .495,          -.076,    -1.018,1.49,-.91],
+ [.5,       .145,    -1.21,     .546,          -.069,     -.949,1.53,-.95], // heel recovery
+ [.571,     .090,    -1.057,    .501,          -.046,     -.771,1.51,-.82],
+ [.653,     .032,     -.79,     .405,          -.009,     -.491,1.47,-.56],
+ [.736,    -.035,     -.486,    .334,           .025,     -.083,1.49,-.22], // knee drive
+ [.811,    -.096,     -.17,     .270,           .055,      .304,1.52, .23],
+ [.886,    -.125,      .064,    .188,           .074,      .567,1.57, .58],
+ [.928,    -.122,      .117,    .111,           .076,      .623,1.59, .74],
+ [.97,     -.109,      .093,    .024,           .074,      .61, 1.57, .85]
+])
+// Two vertical impulses per stride. Settle on the support leg before
+// extending the hip, then coast over the apex with the head facing ahead.
+// Step phase / hip height / trunk pitch
+const sampleSupport=strideTrack([
+ [0,   1.188,.272],[.106,1.16,.29],[.222,1.148,.304],
+ [.344,1.16,.291],[.472,1.193,.271],[.62,1.222,.257],
+ [.728,1.228,.252],[.87,1.22,.256]
+])
+
 // Movement is sampled after collision resolution. Never push the player,
 // update a hitbox or advance the gameplay clock from the animation.
 const veerGait={
+ support:new Float32Array(2),samples:[new Float32Array(7),new Float32Array(7)],handLag:0,
  phase:0,pace:0,drive:0,weight:0,bank:0,load:0,brake:0,dx:0,dz:-1,
  ac:n=>Math.acos(clamp(n,-1,1)),
  feet:[{hip:new V(),upper:new T.Quaternion()},{hip:new V(),upper:new T.Quaternion()}],handoff:0,sole:new T.Quaternion(),ankle:new T.Quaternion(),
@@ -939,7 +993,7 @@ const veerGait={
  length(){
   // Distance per left/right cycle in world units. Only the animation
   // consumes this value; player displacement is resolved before update().
-  return T.MathUtils.lerp(1.30+.83*ease(this.pace/2.9),3.12+1.68*ease((this.pace-3)/6.2),this.drive)
+  return T.MathUtils.lerp(1.30+.83*ease(this.pace/2.9),3.12+1.68*ease((this.pace-3)/6.2)+.55*this.fastBlend(),this.drive)
  },
  fastBlend(){return ease(clamp((this.pace-5.2)/2.6,0,1))},
  pose(h,legsOnly=false){
@@ -948,16 +1002,24 @@ const veerGait={
   const side=this.dx*c-this.dz*s,front=-this.dz*c-this.dx*s
   const q=this.drive,w=ease(this.weight),fast=legsOnly?0:this.fastBlend()
   const settle=1-.54*fast, cut=this.brake*w
-  // Walking has double support; AAA athletic sprinting has crisp flight phase & ground-push spring.
+  // Preserve double support at walking speed and the existing lateral
+  // gait when targeting. Blend at the ankle, before the shared IK solve.
+  const athletic=w*ease((this.pace-2.85)/2.54)*ease((front-.23)/.63)
+  const burst=this.fastBlend(),support=this.support
+  if(athletic>0)sampleSupport(2*this.phase%1,support)
   const length=this.length()
-  const duty=lerp(.568,.224,q)
+  const walkDuty=lerp(.568,.224,q),duty=lerp(walkDuty,.25,athletic)
   const a=this.phase*TAU,sway=-sin(a),swingLeg=cos(a+.20)
   const step=cos(2*a-1.22)
   const idle=1-w,breath=sin(t*2.48)
-  const hipX=w*(settle*((.052-.016*q)*sway-.038*side*step)-.058*this.bank*q)+idle*.014*sin(t*1.32)
+  let hipX=w*(settle*((.052-.016*q)*sway-.038*side*step)-.058*this.bank*q)+idle*.014*sin(t*1.32)
   // Lower on the support leg, rise in flight. Both legs share this
   // vertical target. Reach is bounded below before solving the knees.
   let pelvis=lerp(1.29,1.23-.023*q-(.015+.008*q)*cos(2*a-1.05)-.02*Math.abs(this.load),w)-.093*cut
+  if(athletic>0){
+   pelvis=lerp(pelvis,support[0]+.028*(1-burst)-.018*this.load-.069*cut,athletic)
+   hipX=lerp(hipX,-.023*cos(a-.75)-.06*this.bank,athletic)
+  }
   for(let i=0;i<2;i++){
    const leg=h.legs[i],sign=leg.s,f=this.feet[i]
    const phase=(this.phase+.5*i)%1
@@ -974,6 +1036,11 @@ const veerGait={
    const heelStrike=(1-ease(stance/.22))+ease((u-.72)/.28)
    // Crisp plantar-flexion push-off and athletic dorsiflexion before strike.
    f.pitch=w*(.32+.68*Math.max(0,front))*((.24-.14*q)*heelStrike-(.41+.355*q)*toeOff-(.20+.26*q)*sin(PI*ease(u/.56)))
+   const sample=this.samples[i]
+   if(athletic>0){
+    sampleRun(phase,sample)
+    f.pitch=lerp(f.pitch,sample[1]*(.85+.15*burst),athletic)
+   }
    const sn=sin(f.pitch),cs=cos(f.pitch)
    const edge=sn>0?.126:-.258
    const heelKick=w*arc*arc*(.084+(.10+.13*fast+.092*Math.max(0,front))*q)*(1+.68*cos(PI*u))*(1-.33*cut)
@@ -982,6 +1049,15 @@ const veerGait={
    if(f.x*sign<.064)f.x=sign*.064
    const rollZ=.147*sn+edge*(1-cs)
    f.z=sign*(.036*(1-w)+.075*w*Math.abs(side))-w*front*along+rollZ+.125*q*w*arc*arc*front
+   if(athletic>0){
+    const travel=length*sample[0]*(1-.22*cut)
+    // Rotate the boot about its actual contact edge. The ankle retreats
+    // as the heel rises, leaving the toe stationary until release.
+    const lateral=sign*(.132+.046*arc*arc+.074*cut)-side*travel
+    f.x=lerp(f.x,sign*Math.max(.064,lateral*sign),athletic)
+    f.z=lerp(f.z,travel*front+rollZ,athletic)
+    f.y=lerp(f.y,.147*cs+(sn>0?.114:-.246)*sn+.003+sample[2]*(.68+.32*burst),athletic)
+   }
    // Ground-contact foot locking prevents sliding/skating during turns & acceleration.
    if(phase<duty&&w>.08){
     if(!f.planted){
@@ -996,6 +1072,7 @@ const veerGait={
    }else f.planted=false
    // True pelvis yaw rotation with the swinging leg (counter-rotated by chest below).
    f.hx=hipX+sign*.153;f.hz=sign*(.046*(1-w)+.074*w*swingLeg*front)
+   if(athletic>0)f.hz=lerp(f.hz,-sample[3]*front,athletic)
    f.l1=-leg.knee.position.y;f.l2=-leg.foot.position.y
    const dx=f.x-f.hx,dz=f.z-f.hz
    const limit=f.l1+f.l2-.008
@@ -1022,10 +1099,17 @@ const veerGait={
   }
   // Counter-rotate against the same support leg at every speed. A small
   // phase lag lets the shoulder follow the pelvis into turns and braking.
-  const lean=w*((.048+.157*q+.038*fast)*front+.094*this.load)+.063*cut+.022*idle
+  let lean=w*((.048+.157*q+.038*fast)*front+.094*this.load)+.063*cut+.022*idle
   const upperAngle=a-.32-.13*q
-  const turn=w*((.084+.068*q)*cos(upperAngle)*front+.15*this.bank-.068*side)+idle*.019*sin(t*1.32)
+  let turn=w*((.084+.068*q)*cos(upperAngle)*front+.15*this.bank-.068*side)+idle*.019*sin(t*1.32)
   const roll=w*(.026*settle*sway+.146*this.bank-(.054+.036*q)*side)
+  this.handLag=cos(a-.94)
+  if(athletic>0){
+   const lead=this.samples[0],trail=this.samples[1]
+   lean=lerp(lean,support[1]-.064*(1-burst)+.138*this.load+.031*cut,athletic)
+   turn=lerp(turn,.086*(lead[4]-trail[4])+.14*this.bank-.06*side,athletic)
+   this.handLag=lerp(this.handLag,.5*(lead[6]-trail[6]),athletic)
+  }
   h.chest.position.set(hipX,pelvis+.047+.009*breath*idle+.004*w*step,-.049*w*front*(.55+.45*q))
   h.chest.rotation.set(-lean,turn,roll,'YXZ')
   // Keep the neck at its original attachment; stabilize the actual head orientation
@@ -1048,9 +1132,15 @@ const veerGait={
    const shX=-.055-.17*q*w+reach*pump-.055*w*this.load+.018*idle*sign*breath
    const shY=w*(-sign*(.095+.061*q+.064*pump)-.085*side)
    const shZ=sign*(.091+.047*w-.043*w*pump+cut*(.12+.24*outside))-.049*w*side
-   arm.shoulder.rotation.set(shX,shY,shZ,'YXZ')
+
    const elX=.26+.012*sign+w*(.145+.62*q+.115*fast+(.065+.18*q)*follow-.11*cut)
-   arm.elbow.rotation.set(elX,0,-sign*(.091-.064*w+.066*w*pump))
+   // The right arm leads with the left thigh. Keep elbow flexion
+   // through the backswing and let the wrist follow the shoulder.
+   const keys=this.samples[sign>0?0:1]
+   arm.shoulder.rotation.set(lerp(shX,keys[4]*(.81+.19*burst),athletic),
+    lerp(shY,-sign*(.131+.084*keys[4])-.06*side,athletic),
+    lerp(shZ,sign*(.125-.074*keys[4]+.13*cut),athletic),'YXZ')
+   arm.elbow.rotation.set(lerp(elX,keys[5]-.149*(1-burst),athletic),0,-sign*(.091-.064*w+.066*w*pump))
   }
  }
 }

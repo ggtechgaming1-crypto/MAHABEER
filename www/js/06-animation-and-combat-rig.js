@@ -262,7 +262,7 @@ function pose(gait=false){
  // forearm a fraction of a beat later, with relaxed fingers at low speed.
  if(gait&&!swordOut&&!bowOut&&!archery.drawing){
   const weight=ease(veerGait.weight),drive=veerGait.drive
-  const lag=cos(veerGait.phase*TAU-.94)*weight
+  const lag=veerGait.handLag*weight
   for(let sign=-1;sign<=1;sign+=2){
    const hand=(sign<0?h.left:h.right).hand
    const tension=weight*(.24+.63*drive+.075*sign*lag+.05*veerGait.brake)
