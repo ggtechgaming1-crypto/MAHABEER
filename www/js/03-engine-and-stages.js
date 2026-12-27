@@ -218,7 +218,7 @@ function detailLight(time){
  }
  const sx=place<0?0:hero.p.x,sz=place<0?0:hero.p.z-4
  // Quantize translations in the light's image plane to stabilize shadow edges.
- const texel=34/shadowResolution
+ const texel=36/light.shadow.mapSize.x
  const u=Math.round((-.81373347*sx-.58123819*sz)/texel)*texel
  const v=Math.round((-.440479*sx+.616671*sz)/texel)*texel
  const x=-.81373347*u-.58123819*v/.75778,z=-.58123819*u+.81373347*v/.75778
@@ -255,7 +255,14 @@ function shadow(root,size){
  let o=put(root,new T.Mesh(disk,shade),0,.026,0)
  o.rotation.x=-PI/2;o.scale.set(size*2.2,size*1.6,1)
 }
-const shade=new T.MeshBasicMaterial({map:haze,color:0x0c041d,transparent:true,opacity:.94,depthWrite:false})
+// Dense contact core, fading to an elliptical ambient penumbra.
+const contactMask=texture(128,128,c=>{
+ const g=c.createRadialGradient(64,64,0,64,64,64)
+ for(const [at,a] of [[0,1],[.14,.91],[.27,.62],[.53,.21],[.81,.055],[1,0]])
+  g.addColorStop(at,'rgba(255,255,255,'+a+')')
+ c.fillStyle=g;c.fillRect(0,0,128,128)
+})
+const shade=new T.MeshBasicMaterial({map:contactMask,color:0x130e19,transparent:true,opacity:.82,depthWrite:false})
 function paving(zone){
  const rand=seeded(),ice=zone==1,lava=zone==2
  let map=texture(1536,1536,(c,w,h)=>{
@@ -312,6 +319,103 @@ const grain=texture(512,512,(c,w,h)=>{
  c.putImageData(data,0,0)
 })
 grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.repeat.set(5,5)
+
+// Original periodic stone microrelief. One shared 256² tile, no network or
+// per-frame work. Convert a wrapped height field to tangent-space normals.
+const stoneNormals=(()=>{
+ const n=256,rng=seeded(21073),h=new Float32Array(n*n)
+ for(let cells=8;cells<=256;cells*=2){
+  const lattice=Float32Array.from({length:cells*cells},()=>rng()-.5)
+  const get=(x,y)=>lattice[(y%cells)*cells+x%cells]
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const u=x*cells/n,v=y*cells/n,i=u|0,j=v|0,m=T.MathUtils.lerp
+   h[y*n+x]+=m(m(get(i,j),get(i+1,j),u-i),m(get(i,j+1),get(i+1,j+1),u-i),v-j)*Math.pow(8/cells,.68)
+  }
+ }
+ const rgba=new Uint8Array(n*n*4)
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=y*n+x,a=3*(h[y*n+(x+255)%n]-h[y*n+(x+1)%n]),b=3*(h[(y+255)%n*n+x]-h[(y+1)%n*n+x])
+  const k=127/Math.sqrt(1+a*a+b*b)
+  rgba.set([128+a*k,128+b*k,128+k,255],i*4)
+ }
+ const map=new T.DataTexture(rgba,n,n)
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.generateMipmaps=true
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
+ map.anisotropy=Math.min(4,r.capabilities.getMaxAnisotropy());map.needsUpdate=true
+ return map
+})()
+function finishCourt(index){
+ const floor=ground.material
+ if(floor.isMeshStandardMaterial&&!floor.normalMap){
+  stoneNormals.repeat.set(Math.max(2,ground.scale.x/5),Math.max(2,ground.scale.y/5))
+  floor.normalMap=stoneNormals
+  floor.normalScale.setScalar(index===5?.19:index===1?.26:index===10?.33:.43)
+  if(!floor.roughnessMap)floor.roughnessMap=grain
+  floor.needsUpdate=true
+ }
+ // Keep the local key and weather controllers. Cool the darkest bounce
+ // and gently separate the skyline from the combat plane.
+ const cold=index===1||index===7
+ hemi.groundColor.lerp(new T.Color(cold?0x526583:0x795654),.32)
+ fill.color.lerp(new T.Color(cold?0xc9e3ff:0xd2daff),.23)
+ hemi.intensity*=1.055
+ scene.fog.color.lerp(hemi.color,.055)
+ scene.fog.density*=.94
+}
+
+// High only. Extract highlights from the resolved framebuffer once,
+// accumulate at quarter resolution, then composite a soft single halo.
+// Neither UI nor menus are drawn into the capture.
+const highlightPass=(()=>{
+ let screen,small,w=0,h=0,extract,spread,quad,plane,camera2
+ const zero=new T.Vector2()
+ function release(){
+  if(screen){screen.dispose();small.dispose();screen=small=null}
+ }
+ function init(){
+  plane=new T.Scene();camera2=new T.Camera()
+  const vertexShader='varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
+  const pass=(frag,blend)=>new T.ShaderMaterial({vertexShader,uniforms:{src:{value:null},px:{value:new T.Vector2()}},
+   depthWrite:false,depthTest:false,toneMapped:false,transparent:blend,
+   blending:blend?T.AdditiveBlending:T.NoBlending,
+   fragmentShader:'varying vec2 v; uniform sampler2D src; uniform vec2 px;'+frag})
+  extract=pass(`
+   void main(){
+    vec3 c=(texture2D(src,v+px).rgb+texture2D(src,v-px).rgb+
+     texture2D(src,v+vec2(px.x,-px.y)).rgb+texture2D(src,v+vec2(-px.x,px.y)).rgb)*.25;
+    float l=dot(c,vec3(.32,.55,.13));
+    gl_FragColor=vec4(c*smoothstep(.72,.98,l),1.);
+   }`,false)
+  spread=pass(`
+   void main(){
+    vec3 s=texture2D(src,v).rgb*2.;
+    s+=texture2D(src,v+px).rgb+texture2D(src,v-px).rgb;
+    s+=texture2D(src,v+vec2(px.x,-px.y)).rgb+texture2D(src,v+vec2(-px.x,px.y)).rgb;
+    s+=texture2D(src,v+vec2(px.x*2.,0.)).rgb+texture2D(src,v-vec2(px.x*2.,0.)).rgb;
+    s+=texture2D(src,v+vec2(0.,px.y*2.)).rgb+texture2D(src,v-vec2(0.,px.y*2.)).rgb;
+    gl_FragColor=vec4(s*.016,1.);
+   }`,true)
+  quad=new T.Mesh(new T.PlaneGeometry(2,2),extract);quad.frustumCulled=false;plane.add(quad)
+ }
+ return function highlights(){
+  if(window.gameSettings?.graphics!=='high'||quality<.86){release();return}
+  if(!quad)init()
+  if(!screen||w!==r.domElement.width||h!==r.domElement.height){
+   release();w=r.domElement.width;h=r.domElement.height
+   screen=new T.FramebufferTexture(w,h);screen.magFilter=screen.minFilter=T.LinearFilter
+   small=new T.WebGLRenderTarget(Math.max(1,w>>2),Math.max(1,h>>2),{depthBuffer:false})
+   extract.uniforms.src.value=screen;extract.uniforms.px.value.set(1/w,1/h)
+   spread.uniforms.src.value=small.texture;spread.uniforms.px.value.set(5/w,5/h)
+  }
+  const clear=r.autoClear
+  try{
+   r.copyFramebufferToTexture(zero,screen)
+   r.autoClear=false;quad.material=extract;r.setRenderTarget(small);r.render(plane,camera2)
+   r.setRenderTarget(null);quad.material=spread;r.render(plane,camera2)
+  }finally{r.setRenderTarget(null);r.autoClear=clear}
+ }
+})()
+
 let stage,ground,limit,flakes,particles=[],lamps=[]
 function loadStage(index){
  if(place==index&&stage)return
@@ -571,6 +675,7 @@ function loadStage(index){
   stage.add(o)
  }
  if(index>=0&&index<3)earlyChapterScenery.build(index,width,depth)
+ if(index>=0)finishCourt(index)
  flakes=new T.InstancedMesh(rock,mats[flame]??new T.MeshBasicMaterial({color:flame}),240)
  flakes.material=index===11?(mats['#ffd2a0']??=new T.MeshBasicMaterial({color:0xffd2a0})):index===10?(mats['#4dffaa']??=new T.MeshBasicMaterial({color:0x4dffaa})):index===9?(mats['#ff7042']??=new T.MeshBasicMaterial({color:0xff7042})):index>=5?(mats['#ffdb78']??=new T.MeshBasicMaterial({color:0xffdb78})):ice?mats[flame]:mats[fire]
  flakes.frustumCulled=false;stage.add(flakes)

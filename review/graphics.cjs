@@ -28,11 +28,11 @@ async function shotStage(id,tag=''){
  begin(${id});immune=200;arrival=0;t=4;ms=4000;shake=0
  focus.copy(hero.p);camSmoothPos=camSmoothLook=null;pose();display()
  for(let k=0;k<24;k++)camera(.033)
- breeze(.016,t);detailLight(t);r.render(scene,cam)
- return [place,state,r.info.render.calls,r.info.render.triangles,r.domElement.width,r.getContext().getContextAttributes().antialias]
+ breeze(.016,t);detailLight(t);r.render(scene,cam);const draws=r.info.render.calls;highlightPass()
+ return [place,state,draws,r.info.render.triangles,r.domElement.width,r.getContext().getContextAttributes().antialias]
  })()`)
  console.log('VIEW',id,...info)
- const buf=await p.screenshot({type:'jpeg',quality:90,timeout:45000})
+ await ok('place==='+id);const buf=await p.screenshot({type:'jpeg',quality:90,timeout:45000})
  const name='stage'+id+tag
  fs.writeFileSync(dir+'/'+name+'.jpg',buf)
  const jpg=(await sharp(buf).resize(phase===5?720:480).jpeg({quality:76}).toBuffer()).toString('base64')
@@ -40,6 +40,7 @@ async function shotStage(id,tag=''){
  await ok('!graphicsLost&&r.getContext().getError()===0')
 }
 for(const id of (phase===4?[0,1,2,3,4,5,6,7,8,9,10,11]:[0]))await shotStage(id)
+console.log("PRESET",await ev(`(()=>{gameSettings.graphics="medium";gameSettings.apply();highlightPass();const medium=r.domElement.width;gameSettings.graphics="high";gameSettings.apply();return [medium,r.domElement.width,!!ground.material.normalMap]})()`))
 console.log('ADAPT',await ev(`(()=>{sizeBuffer(1900,1000);const a=r.domElement.width;for(let i=0;i<15;i++)adaptQuality(.045);sizeBuffer(1900,1000);const b=r.domElement.width;resize();return [a,b,quality]})()`))
 assert.deepEqual(errors,[])
 }finally{await b.close()}

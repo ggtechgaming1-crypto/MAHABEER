@@ -19,3 +19,8 @@ Original repository assets plus locally generated procedural detail. No third-pa
 ### Phase 1
 Enable mobile MSAA and raise the High cap to 2.25 DPR and 2.24 MP on mobile. Use the saved preset at first apply. Preserve adaptive scaling.
 V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
+Chrome confirmed antialiasing and the adaptive width drop from 1900 to 1662. Saw chapter 1 with missing Hindi font glyphs on the Linux runner. Local workspace unavailable twice, use Actions and its zipped APK artifacts. Run 52163468644.
+
+### Phase 2
+Add shared stone normals, light and fog balance, radial contact masks and High bloom. Generated from seeded wrapped noise, original gradients and shaders in 03. Skip glow below 86% render scale.
+V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
