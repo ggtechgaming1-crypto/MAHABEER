@@ -674,7 +674,7 @@ function loadStage(index){
   if(arr[0].userData.bank)heaven.banks[arr[0].userData.bank].push(o)
   stage.add(o)
  }
- if(index>=0&&index<3)earlyChapterScenery.build(index,width,depth)
+ if(index>=0&&index<3){earlyChapterScenery.build(index,width,depth);eaveDetails(index)}
  if(index>=0)finishCourt(index)
  flakes=new T.InstancedMesh(rock,mats[flame]??new T.MeshBasicMaterial({color:flame}),240)
  flakes.material=index===11?(mats['#ffd2a0']??=new T.MeshBasicMaterial({color:0xffd2a0})):index===10?(mats['#4dffaa']??=new T.MeshBasicMaterial({color:0x4dffaa})):index===9?(mats['#ff7042']??=new T.MeshBasicMaterial({color:0xff7042})):index>=5?(mats['#ffdb78']??=new T.MeshBasicMaterial({color:0xffdb78})):ice?mats[flame]:mats[fire]
@@ -689,6 +689,7 @@ function loadStage(index){
 }
 const dummy=new T.Object3D
 function breeze(dt,t){
+ if(stage?.userData.lavaFlow)stage.userData.lavaFlow.offset.y=t*.091
  if(place>=0&&place<3&&stage.userData.earlyChapterWind)stage.userData.earlyChapterWind.value=t
  if(place===9)bloodWorld.weather()
  if(place===11)bossRankStage.weather(dt,t)
@@ -849,7 +850,12 @@ const earlyChapterScenery=(()=>{
      const u=rand()*TAU,d=length*Math.sqrt(rand()),px=x+cos(u)*d,py=y+sin(u)*d*.74
      const a=cos(u)*.48+rand()*.88-.44,b=(6+rand()*12)*size
      c.fillStyle=greens[clamp(tone+(py<y?1:-1)+Math.floor(rand()*3)-1,0,7)]
-     c.beginPath();c.ellipse(px,py,b,b*(.32+rand()*.26),a,0,TAU);c.fill()
+     const cut=b*(.32+rand()*.26)
+     c.save();c.translate(px,py);c.rotate(a)
+     c.beginPath();c.moveTo(-b,0);c.quadraticCurveTo(-b*.15,-cut*1.92,b,0)
+     c.quadraticCurveTo(b*.18,cut*1.6,-b,0);c.fill()
+     c.fillStyle='#fff6c133';c.beginPath();c.moveTo(-b,0);c.quadraticCurveTo(-b*.15,-cut*1.92,b,0);c.fill()
+     c.restore()
     }
    }
   })
@@ -957,6 +963,12 @@ const earlyChapterScenery=(()=>{
     c.quadraticCurveTo(root-thick*.4,(y+h)*.5,x,y)
     c.quadraticCurveTo(root+thick*.84,(y+h)*.5,root+thick/2,h)
     c.fill()
+    if(i%9===0){
+     c.fillStyle=tips[i%5]
+     for(let j=0;j<7;j++){
+      c.beginPath();c.ellipse(x+((j%2)*2-1)*2,y+j*2.6,1.2,3.8,j%2?.48:-.48,0,TAU);c.fill()
+     }
+    }
    }
   })
  }
@@ -1035,7 +1047,8 @@ const earlyChapterScenery=(()=>{
     positions.push(x,y,z);uv.push(x*.052,z*.052)
     const elevation=smooth((y-4)/20),snowLine=index===1?smooth((y-8+detail*5)/8):elevation
     tint.copy(low).lerp(mid,smooth((y+5)/13)).lerp(high,snowLine*.86)
-    tint.multiplyScalar(.72+.44*detail+.15*gully)
+    const strata=.065*sin(y*2.92+x*.24+gully*5)+.12*Math.abs(sin(a*37+gully*3))
+    tint.multiplyScalar(.59+.49*detail+.19*gully+strata)
     colors.push(tint.r,tint.g,tint.b)
     if(j&&i){const k=j*(segments+1)+i,m=k-segments-1;indices.push(m-1,k-1,m,m,k-1,k)}
    }
@@ -1113,8 +1126,8 @@ const earlyChapterScenery=(()=>{
   instances('crowns',quad,leaf,tops);instances('shrubs',quad,leaf,scrub)
   const grassMat=keep(leaves(keep(meadow(theme)),wind,.037,true))
   instances('ground-cover',keep(new T.PlaneGeometry(1,1).translate(0,.5,0)),grassMat,grass)
-  const stoneMat=keep(new T.MeshStandardMaterial({color:theme.ridge[1],roughness:.96,map:grain}))
-  instances('grounded-rocks',keep(new T.IcosahedronGeometry(1,1)),stoneMat,stone)
+  const stoneMat=keep(new T.MeshStandardMaterial({color:theme.ridge[1],roughness:.96,map:grain,vertexColors:true}))
+  instances('grounded-rocks',splitStone,stoneMat,stone)
   const litterMat=keep(new T.MeshBasicMaterial({color:index===1?0xc9dceb:index===2?0x8f4e35:0xc48b51,side:T.DoubleSide}))
   instances('edge-litter',keep(new T.CircleGeometry(1,5)),litterMat,flakesOfEarth)
   // Lava runs only beyond the side fences; preserve the original combat floor.
@@ -1131,6 +1144,8 @@ const earlyChapterScenery=(()=>{
     }
    }
    const geo=keep(new T.BufferGeometry());geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ix);geo.computeVertexNormals()
+   mat.map=mat.emissiveMap=stage.userData.lavaFlow=keep(magmaCrust())
+   mat.color.setHex(0xffffff);mat.emissive.setHex(0xffcc98)
    const lava=new T.Mesh(geo,mat);lava.name='chapter-lava-runnels';stage.add(lava)
   }
   // The existing 360-degree sky is kept. Layered, cool/warm distant terrain
@@ -1138,6 +1153,73 @@ const earlyChapterScenery=(()=>{
  }
  return {build,themes,field,smooth}
 })()
+
+
+// Visual batches live outside land (the camera blocker source). No collider,
+// physics, spawn RNG or navigation data is derived from these decorations.
+function sceneryBatch(geo,material,rows,name){
+ if(!rows.length)return
+ const mesh=new T.InstancedMesh(geo,material,rows.length),pose=new T.Object3D(),color=new T.Color()
+ mesh.name=name
+ for(let i=0;i<rows.length;i++){
+  const [x,y,z,w,h,d,tint,yaw=0,pitch=0,roll=0]=rows[i]
+  pose.position.set(x,y,z);pose.rotation.set(pitch,yaw,roll,'YXZ')
+  pose.scale.set(w,h,d);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix)
+  mesh.setColorAt(i,color.set(tint))
+ }
+ mesh.receiveShadow=true;mesh.computeBoundingSphere();stage.add(mesh)
+ return mesh
+}
+const facadeSurface=new T.MeshLambertMaterial({map:grain})
+const splitStone=(()=>{
+ const geo=new T.IcosahedronGeometry(1,1),v=geo.attributes.position
+ const colors=[]
+ for(let i=0;i<v.count;i++){
+  const x=v.getX(i),y=v.getY(i),z=v.getZ(i)
+  const f=.96+.135*sin(x*4+z*2)*cos(y*6-z)+.05*sin(z*8-y*3)
+  const k=.58+.34*y+.074*sin(23*y+x*3)
+  v.setXYZ(i,x*f+y*.16,Math.min(.74,y*f)*.93,z*f)
+  colors.push(k,k*.97,k*.95)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
+ return geo
+})()
+function eaveDetails(index){
+ const rows=[],trim=[0xc69248,0x9bb4c4,0xb96132][index]
+ function gallery(x,z,n){
+  for(let k=0;k<n;k++){
+   const w=5.4-k*.49,y=k*3.44
+   for(let j=-3;j<=3;j++){
+    const xx=x+j*w*.18
+    rows.push([xx,y+1.61,z+3.105,.052,1.63,.08,0x241c24],
+      [xx,y+.77,z+3.13,w*.153,.09,.27,trim])
+   }
+   for(const s of [-1,1]){
+    rows.push([x+s*w*.69,y+1.56,z+3.1,.27,3.08,.34,0x41242a],
+     [x+s*w*.69,y+2.68,z+3.13,.51,.21,.48,trim],
+     [x+s*w*.84,y+3.18,z+3.58,.22,1.15,.25,trim,0,0,-s*.75])
+   }
+  }
+ }
+ gallery(0,-reach-18,index===2?6:4)
+ for(const s of [-1,1])gallery(s*(limit+7),-reach-7,3)
+ sceneryBatch(cube,facadeSurface,rows,'carved-eaves')
+}
+// Tiled cooled crust, with offset hot rivulets. Only UVs move.
+function magmaCrust(){
+ const map=texture(256,256,(c,w,h)=>{
+  const im=c.createImageData(w,h),d=im.data,rand=seeded(831)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const a=x*TAU/w,b=y*TAU/h
+   const ripple=sin(3*a+2*b+sin(b*6))+cos(5*b-2*a+sin(a*4))
+   const heat=Math.exp(-Math.abs(ripple)*4.6),ash=rand()*14,k=(y*w+x)*4
+   d[k]=117+ash+heat*220;d[k+1]=19+ash+heat*181;d[k+2]=11+heat*43;d[k+3]=255
+  }
+  c.putImageData(im,0,0)
+ })
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1,9)
+ return map
+}
 
 // Fixed north-up overview with the same aspect ratio as the walkable court.
 const locator=$('locator').getContext('2d')

@@ -176,7 +176,11 @@ const bossRankStage=(()=>{
    const rand=seeded(771)
    for(let i=0;i<64;i++){
     c.fillStyle=rand()<.55?'rgba(255,255,255,.52)':'rgba(130,170,205,.35)'
-    c.fillRect(18+rand()*(w-36),rand()*h,2+rand()*5,18+rand()*54)
+    const x=18+rand()*(w-36),y=rand()*h,width=2+rand()*5,len=18+rand()*54
+    for(const off of [0,-h]){
+     c.lineWidth=width*.52;c.lineCap='round';c.strokeStyle=c.fillStyle
+     c.beginPath();c.moveTo(x,y+off);c.quadraticCurveTo(x+3,y+off+len*.55,x-1,y+off+len);c.stroke()
+    }
    }
   }))
   tex.wrapS=tex.wrapT=T.RepeatWrapping
@@ -446,7 +450,12 @@ const bossRankStage=(()=>{
   for(const fs of fallSpecs){
    const tex=track(waterTex.clone());tex.needsUpdate=true;tex.wrapS=tex.wrapT=T.RepeatWrapping
    const mat=track(new T.MeshBasicMaterial({map:tex,alphaMap:wfAlpha,transparent:true,opacity:.82,depthWrite:false,side:T.DoubleSide}))
-   const mesh=put(stage,new T.Mesh(track(new T.PlaneGeometry(fs.w,fs.h)),mat),fs.x,fs.y,fs.z)
+   const fall=track(new T.PlaneGeometry(fs.w,fs.h,8,12)),pos=fall.attributes.position
+   for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),v=.5-pos.getY(i)/fs.h
+    pos.setXYZ(i,x*(.78+.52*v),pos.getY(i),.25*sin(x*6)+1.8*v*v+.12*sin(v*13+x*4))
+   }
+   const mesh=put(stage,new T.Mesh(fall,mat),fs.x,fs.y,fs.z)
    mesh.rotation.y=fs.ry
    anim.falls.push({tex,spd:.55+rand()*.35})
    // Waterfall base mist splash

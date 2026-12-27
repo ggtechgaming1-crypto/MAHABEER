@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  PHASE: 2
+  PHASE: 3
 jobs:
   check:
     runs-on: ubuntu-latest

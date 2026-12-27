@@ -24,3 +24,9 @@ Chrome confirmed antialiasing and the adaptive width drop from 1900 to 1662. Saw
 ### Phase 2
 Add shared stone normals, light and fog balance, radial contact masks and High bloom. Generated from seeded wrapped noise, original gradients and shaders in 03. Skip glow below 86% render scale.
 V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
+
+Phase 1 APK and checks passed, https://github.com/ggtechgaming1-crypto/MAHABEER/actions/runs/52163468644/artifacts/17996704062. Phase 2 Chrome captured Chapter 1 on High, normalMap active, medium/high widths 921/960, no GL errors. Run 52163722278.
+
+### Phase 3
+Refine foliage, seed heads, stratified ridges, chipped rocks, shrine woodwork, curved waterfall sheets and scrolling molten crust. Seeded procedural art in 03 and 14. Geometry batches do not enter collision lists.
+V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
