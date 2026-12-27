@@ -1,0 +1,27 @@
+name: Mahaveer landscape review
+on:
+  push:
+    branches: [review/mahaveer-rig-6f47cc6]
+    paths: ['www/**', 'review/**', '.github/workflows/hero-review.yml']
+permissions:
+  contents: read
+jobs:
+  rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix review --no-save playwright-core@1.55.0
+      - run: node review/landscape.cjs
+        if: hashFiles('review/landscape.cjs') != ''
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('review/landscape.cjs') != ''
+        with:
+          name: Mahaveer-landscape
+          path: captures/
+          retention-days: 14
