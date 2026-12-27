@@ -13,15 +13,86 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Original playable build for matched comparisons
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: original
+          ref: 6f47cc607646a0d6f31496dcc112cde827aa9dc5
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --prefix review --no-save playwright-core@1.55.0
-      - run: node review/landscape.cjs
-        if: hashFiles('review/landscape.cjs') != ''
+      - run: npm install --prefix review --no-save playwright-core@1.55.0 sharp@0.34.3 @ffmpeg-installer/linux-x64@4.1.0
+      - name: Baseline with the same poses
+        run: BASE=1 node review/landscape.cjs
+      - name: Test the updated game
+        run: node review/landscape.cjs
+      - name: Prepare comparison frames
+        run: ORIGINAL=6f47cc607646a0d6f31496dcc112cde827aa9dc5 node review/compare.cjs
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('review/landscape.cjs') != ''
         with:
           name: Mahaveer-landscape
           path: captures/
-          retention-days: 14
+          retention-days: 30
+
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Accept Android SDK Licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Generate and Sync Android Project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Landscape Fullscreen & Launcher Icons
+        run: node scripts/configure-android.js
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK Artifact
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/Mahaveer-The-Last-Guardian-v10.apk
+          ls -lh release-apk/
+          apk=release-apk/Mahaveer-The-Last-Guardian-v10.apk
+          unzip -tq "$apk"
+          for src in www/js/0{5,6,7}-*.js; do
+            unzip -p "$apk" "assets/public/${src#www/}" | cmp - "$src"
+          done
+          sha256sum "$apk"
+          echo "PASS packaged game scripts match the review branch"
+
+      - name: Upload Mahaveer APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mahaveer-The-Last-Guardian-v10-APK
+          path: release-apk/Mahaveer-The-Last-Guardian-v10.apk
+          retention-days: 30

@@ -1,6 +1,6 @@
 // Off-line test of the Capacitor web assets. Nothing here ships in www.
 const {chromium}=require('playwright-core'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
-const dir='captures';fs.mkdirSync(dir,{recursive:true})
+const counts={},dir=process.env.BASE?'captures/before':'captures/after';fs.mkdirSync(dir,{recursive:true})
 ;(async()=>{
 const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
 try{
@@ -11,11 +11,11 @@ p.on('console',m=>{if(m.type()==='error')console.log('browser error',m.text().sl
 await p.route('**/*',req=>{
  const u=new URL(req.request().url())
  if(u.hostname!=='localhost'){errors.push(u.hostname);return req.abort()}
- const file=path.join('www',u.pathname)
+ const file=path.join(process.env.BASE?'original/www':'www',u.pathname)
  if(!fs.existsSync(file))return req.fulfill({status:404,body:''})
  return req.fulfill({path:file})
 })
-await p.addInitScript(()=>{window.requestAnimationFrame=()=>0;window.ms=0;performance.now=()=>ms})
+await p.addInitScript(()=>{let seed=213451;Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);window.requestAnimationFrame=()=>0;window.wallNow=performance.now.bind(performance);window.ms=0;performance.now=()=>ms})
 await p.goto('http://localhost/index.html',{timeout:120000})
 const ev=s=>p.evaluate(s)
 const ok=async s=>{if(!await ev(s))throw Error(s)}
@@ -49,8 +49,8 @@ const poses={front:[0,1.33,3.45],side:[1.57,1.33,3.45],rear:[Math.PI,1.33,3.45],
 async function snap(name,params,preview=true){
  const [data,calls,tri]=await ev('viewRig('+params.join(',')+')')
  fs.writeFileSync(dir+'/'+name+'.jpg',Buffer.from(data,'base64'))
- console.log('RIG '+name,calls,tri)
- if(preview){
+ counts[name]={calls,tri};console.log('RIG '+name,calls,tri)
+ if(preview&&!process.env.BASE&&['front','quarter','rear','hand','swordGrip','walk','run','rack','draw','movingBow'].includes(name)){
  const thumb=await p.evaluate(async data=>{
  const img=new Image();img.src='data:image/jpeg;base64,'+data;await img.decode()
  const c=document.createElement('canvas');c.width=360;c.height=280
@@ -71,7 +71,9 @@ await ok('hero.blade.parent===hero.right.hand')
 await snap('sword',[.63,1.65,2.25])
 await snap('swordGrip',[.79,-1,.56])
 const sword=await ev('gripRadius(hero.right,hero.blade)')
-await ev('sim(118);press("KeyK");sim(125)')
+await ev('sim(118);press("KeyK");sim(30)')
+await snap('bowEarly',[-.78,-2,.56],false)
+await ev('sim(95)')
 await ok('chargeLesson.allows("KeyK")')
 await ok('archery.drawing&&hero.bow.parent===hero.left.hand')
 await snap('draw',[1.17,1.77,2.24])
@@ -143,6 +145,40 @@ await ok('place===1&&state==="play"&&hero.root.visible')
 await snap('chapter2',[0,0,0,0,true],false)
 console.log('PASS second chapter load')
 
+await ev('resetHero();jz=-1;sim(30)')
+const numbers=await ev(`(()=>{
+ const times=[],up=[]
+ for(let batch=0;batch<18;batch++){
+  hero.p.z=7
+  const start=wallNow()
+  for(let j=0;j<80;j++){
+   t+=.01;ms+=10;control(.01)
+   if(batch>2)up.push(hero.chest.position.y)
+  }
+  if(batch>2)times.push((wallNow()-start)/80)
+ }
+ times.sort((a,b)=>a-b)
+ return {medianTickMs:+times[7].toFixed(5),p90TickMs:+times[13].toFixed(5),
+  verticalChestTravel:+(Math.max(...up)-Math.min(...up)).toFixed(5)}
+})()`)
+console.log('RIG metrics',JSON.stringify(numbers))
+fs.writeFileSync(dir+'/measurements.json',JSON.stringify({simulation:numbers,views:counts},null,2))
+if(!process.env.BASE){
+ fs.mkdirSync('frames',{recursive:true})
+ await ev('resetHero();hero.p.z=9;jz=-.23')
+ for(let i=0;i<68;i++){
+  if(i===15)await ev('jz=-1')
+  if(i===28)await ev('jz=0')
+  if(i===34)await ev('press("KeyJ");release("KeyJ")')
+  if(i===46)await ev('press("KeyK")')
+  if(i===62)await ev('release("KeyK")')
+  const [data]=await ev('sim(8);viewRig('+(i<34?'1.32,1.31,3.71':i<46?'.69,1.37,4.1':'1.19,1.41,4.06')+')')
+  fs.writeFileSync('frames/'+String(i).padStart(3,'0')+'.jpg',Buffer.from(data,'base64'))
+ }
+ const {execFileSync}=require('node:child_process')
+ execFileSync(path.join(__dirname,'node_modules/@ffmpeg-installer/linux-x64/ffmpeg'),['-hide_banner','-loglevel','error','-framerate','25/2','-i','frames/%03d.jpg','-pix_fmt','yuv420p','-vcodec','libx264','-crf','17','-movflags','+faststart','-an','captures/Mahaveer-motion.mp4'])
+ console.log('PASS fixed-step in-game clip',fs.statSync('captures/Mahaveer-motion.mp4').size)
+}
 await ok('!graphicsLost&&r.getContext().getError()===0')
 assert.deepEqual(errors,[])
 console.log('PASS lobby, landscape game, moving hero and weapon poses')
