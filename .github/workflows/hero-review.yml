@@ -100,6 +100,13 @@ jobs:
       - name: Configure Landscape Fullscreen & Launcher Icons
         run: node scripts/configure-android.js
 
+      # Hosted runners have ephemeral debug certificates. Install the review
+      # alongside the player's game without disturbing its local data.
+      - name: Isolate the Android test installation
+        run: |
+          echo "android.buildTypes.debug.applicationIdSuffix = '.run${GITHUB_RUN_ID}'" >> android/app/build.gradle
+          sed -i -E '/name="(app_name|title_activity_main)"/s/>[^<]*</>Mahaveer Run Test</' android/app/src/main/res/values/strings.xml
+
       - name: Build Debug APK
         run: |
           cd android
@@ -113,6 +120,10 @@ jobs:
           ls -lh release-apk/
           apk=release-apk/Mahaveer-The-Last-Guardian-v10.apk
           unzip -tq "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$tools" dump badging "$apk" > manifest-info.txt
+          grep -F "package: name='com.mahaveer.lastguardian.run${GITHUB_RUN_ID}'" manifest-info.txt
+          grep -F "application-label:'Mahaveer Run Test'" manifest-info.txt
           for src in www/js/{03,05,06,07,12}-*.js; do
             unzip -p "$apk" "assets/public/${src#www/}" | cmp - "$src"
           done
