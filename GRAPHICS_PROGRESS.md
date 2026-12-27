@@ -42,3 +42,9 @@ Phase 4 passed offline Chrome, syntax and APK checks. Inspected 11 chapter start
 ### Phase 5
 Fit minimap marks and HUD insets, stack projected HP bars, separate hit count from grab and remove hard story bands. Cover the Android WebView including display cutouts. Leave controls untouched. Test coincident bars and the rank HUD at mobile sizes.
 V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.
+
+First phase 5 run 52164766798 passed APK and layout assertions. Visually reviewed the rank scene, map, health bars and counter. Small landscape screenshots revealed the arrow hint under the target-switch button. Portrait shows the game’s existing rotate prompt.
+
+#### Phase 5 follow-up
+Keep arrow hint clear of target switch on small landscape displays. Add a target overlap assertion and a separate boss HP layout fixture.
+V8 syntax check passed. See Graphics test at this revision for node checks, captures and APK.

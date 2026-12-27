@@ -59,6 +59,7 @@ if(phase===5){
     if(!visible(canvas)||canvas.width!==innerWidth||canvas.height!==innerHeight)issues.push('canvas')
     if(!visible(map))issues.push('map')
     if(place===0){
+     if(innerWidth>innerHeight&&overlap(box($('notice')),box($('aimSwitchBtn'))))issues.push('target notice')
      if(!visible(grab)||!visible(count)||overlap(grab,box($('streak'))))issues.push('counter')
      // Project four enemy health bars onto one point to exercise the worst case.
      barColumns.length=barRows.length=0
@@ -69,6 +70,12 @@ if(phase===5){
     const bars=place===0?enemies.slice(0,4).map(e=>box(e.label)):Array.from(document.querySelectorAll('.br-hand-bar'),box)
     const health=box(document.querySelector('#vitals .track'))
     if(bars.length!==4||bars.some((a,i)=>!visible(a)||overlap(a,map)||overlap(a,health)||bars.slice(i+1).some(b=>overlap(a,b))))issues.push('bars')
+    if(place===0&&innerWidth===780){
+     $('mission').classList.add('lord');$('boss').hidden=false;$('bossLife').style.width='72%'
+     $('status').textContent='कालदंत  ·  4800 / 6720'
+     const lord=box($('boss'))
+     if(!visible(lord)||overlap(lord,health)||overlap(lord,map))issues.push('boss HP')
+    }
     return [issues,bars.length, ...[map,grab,count,...bars].map(b=>[b.x,b.y,b.width,b.height].map(Math.round))]
   })()`)
   console.log('HUD',width,height,JSON.stringify(result))

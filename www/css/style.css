@@ -598,3 +598,11 @@ body #brHud{top:var(--safe-top)}
 @media (orientation:portrait){
  #hud #mission.lord{right:auto;transform:translateX(-50%)}
 }
+
+/* Leave the fixed target-switch button and the movable pad untouched. */
+@media (orientation:landscape) and (max-width:960px){
+ body:has(#aimSwitchBtn:not([hidden])) #hud:not(.lesson,.kaal,.gemLesson) #notice{
+  left:30%;bottom:max(84px,14vh);max-width:34vw;
+  padding:4px 8px;line-height:1.4;overflow-wrap:anywhere
+ }
+}
