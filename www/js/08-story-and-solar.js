@@ -1298,7 +1298,8 @@ const boon={
   this.flare??=halo(scene,0xffc633,0,0,0,1)
   this.flare.visible=false
   solar.hide()
-  this.completed=false;this.end=null;this.fallback=false;this.lineStarted=false;this.clock=0;this.still=0
+  this.dialogue?.dispose();this.dialogue=null
+  this.completed=false;this.end=null;this.lineStarted=false;this.clock=0
   this.sunGroup=heaven.sun;this.sunScale=heaven.sun.scale.clone();this.sunVisible=heaven.sun.visible
   this.shackles=group(heaven.sun,0,0,.6)
   for(const side of [-1,1]){
@@ -1313,6 +1314,7 @@ const boon={
   tone(89,33,1,.33)
  },
  clear(){
+  this.dialogue?.dispose();this.dialogue=null
   if(this.skyFace){
    this.skyFace.hide();this.flare.visible=false
    if(this.sunGroup){this.sunGroup.scale.copy(this.sunScale);this.sunGroup.visible=this.sunVisible;this.sunGroup=null}
@@ -1337,18 +1339,15 @@ const boon={
   if(this.sunGroup){this.sunGroup.scale.copy(this.sunScale).multiplyScalar(1-.999*reveal);this.sunGroup.visible=reveal<.999}
   if(a>=4.02&&!this.lineStarted){
    this.lineStarted=true
-   speakLocal('surya')
+   voice?.pause();voice=muted?null:calls.surya
+   this.dialogue=new BlessingDialogue(voice,suryaLine.duration,muted)
   }
   if(this.lineStarted&&this.end===null){
-   const rec=calls.surya
-   this.still=rec.currentTime===this.clock?this.still+dt:0
-   if(rec.paused||rec.error||this.still>1.25)this.fallback=true
-   this.clock=this.fallback?this.clock+dt:rec.currentTime
+   const finished=this.dialogue.step(dt)
+   this.clock=this.dialogue.clock
    const n=this.clock<suryaLine.cues[1]?0:this.clock<suryaLine.cues[2]?1:2
    if($('storyText').textContent!==suryaLine.phrases[n])$('storyText').textContent=suryaLine.phrases[n]
-   if(rec.ended||this.clock>=suryaLine.duration&&this.fallback){
-    rec.pause();this.end=a;$('storyText').textContent=''
-   }
+   if(finished){this.end=a;$('storyText').textContent=''}
   }
   const u=this.end===null?-1:a-this.end
   const bow=ease(u/.8)*(1-ease((u-2.84)/1.26)),lift=ease((u-.36)/1.19)*(1-ease((u-4.26)/1.26))

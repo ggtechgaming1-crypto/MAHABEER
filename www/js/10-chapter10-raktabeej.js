@@ -660,6 +660,7 @@ const prayer={
   this.view.anchor.position.copy(hero.p).multiplyScalar(-1)
   this.view.anchor.add(hero.root)
   hero.body.rotation.y=0;hero.bow.visible=hero.blade.visible=false
+  this.dialogue?.dispose();this.dialogue=null
   this.phase=0;this.elapsed=0;this.started=false;this.awarded=false;this.text('','')
   tone(196,196,1.45,.13,'sine');tone(293.66,293.66,1.3,.095,'sine',.12)
   this.animate()
@@ -670,12 +671,10 @@ const prayer={
  },
  speak(){
   const line=this.lines[2*(this.n-1)+this.phase]
-  this.line=line;this.stall=this.soundTime=0;this.fallback=muted
+  this.line=line;this.soundTime=0
   this.text(this.phase?(this.n===1?'ब्रह्मदेव':'वायु देव'):'महावीर',line.line)
-  if(!muted){
-   const rec=voice=new Audio(line.src)
-   rec.play().catch(()=>{if(voice===rec&&state==='play')this.fallback=true})
-  }
+  voice?.pause();voice=muted?null:new Audio(line.src)
+  this.dialogue=new BlessingDialogue(voice,line.length,muted)
   this.started=true
  },
  step(dt){
@@ -684,16 +683,10 @@ const prayer={
    const delay=this.phase?.73:.42
    if(!this.started&&this.elapsed>=delay)this.speak()
    if(this.started){
-    const rec=voice
-    if(!this.fallback&&rec&&!rec.ended){
-     if(rec.currentTime>this.soundTime+.001)this.stall=0
-     else this.stall+=dt
-     this.soundTime=rec.currentTime
-     if(rec.error||this.stall>1.6){rec.pause();this.fallback=true}
-    }
-    const end=this.elapsed>=delay+this.line.length+.16
-    if(end&&(this.fallback||!rec||rec.ended)){
-     voice?.pause();voice=null;this.text('','')
+    const finished=this.dialogue.step(dt)
+    this.soundTime=this.dialogue.clock
+    if(finished){
+     this.dialogue.dispose();this.dialogue=null;voice=null;this.text('','')
      this.phase++;this.elapsed=0;this.started=false;this.soundTime=0
      if(this.phase===1){hiss(360,2600,1.16,.21);tone(392,392,1.7,.11,'sine')}
      else{tone(270,940,.93,.13,'sine');hiss(420,2300,.9,.11)}
@@ -718,7 +711,7 @@ const prayer={
   const fold=ease(a/.78),receive=p===2?ease(u/.94):0
   const part=receive*(1-ease((u-2.7)/.72))
   const join=fold*(p===2?1-ease((u-2.76)/.71):1)
-  const jaw=this.started?Number(this.line.jaw[Math.floor(30*(this.fallback?u-(p?.73:.42):this.soundTime))]||0)/9:0
+  const jaw=this.started?Number(this.line.jaw[Math.floor(30*(this.soundTime))]||0)/9:0
   pose()
   h.chest.rotation.x=-.23*bow
   h.head.rotation.set(-.41*bow+.19*show*(1-bow)-.14*part,0,0)
@@ -739,7 +732,7 @@ const prayer={
   if(v.skyFace){
    // The actual deity face has a volumetric surface and a mouth morph.
    // No jaw animation is applied to the hidden original full-body deity.
-   const sec=this.fallback?u-(p?.73:.42):this.soundTime
+   const sec=this.soundTime
    const k=Math.max(0,(Number.isFinite(sec)?sec:0)*30),i=Math.floor(k),f=k-i
    const data=this.started&&p===1?this.line.jaw:''
    const sync=(Number(data[i]||0)*(1-f)+Number(data[i+1]||0)*f)/9
@@ -808,6 +801,7 @@ const prayer={
  clear(){
   this.pending=null
   if(!this.active)return
+  this.dialogue?.dispose();this.dialogue=null
   voice?.pause();voice=null
   this.active=story.active=false
   scene.add(hero.root)

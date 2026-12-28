@@ -167,3 +167,73 @@ function makeBrahmaSky(world,wind=false,sun=false){
  function hide(){root.visible=false;for(const q of clouds)q.sprite.visible=false;stream.visible=false;for(const q of sparks)q.visible=false;amount=0}
  return {root,upper,lower,mouth,material,clouds,sourcePoint,update,hide,name,get jaw(){return amount}}
 }
+
+// Dialogue completion gate for the three cloud blessing cinematics.
+// Animation time is never a substitute for an audible track's actual end.
+// A temporary decoder stall, pause/resume, or delayed play() is not an end.
+class BlessingDialogue {
+ constructor(rec,duration,silent=false){
+  this.rec=rec;this.duration=duration;this.clock=0;this.tail=0;this.done=false
+  this.silent=!!silent||!rec;this.pending=false;this.rejected=false
+  this.started=false;this.attempts=0;this.wait=0;this.resumeWait=0;this.closed=false
+  if(!this.silent){
+   rec.pause();try{rec.currentTime=0}catch(_){}
+   rec.muted=muted
+   this.tryPlay()
+  }
+ }
+ tryPlay(){
+  if(this.closed||this.silent||this.pending||!this.rec)return
+  this.pending=true;this.rejected=false;this.attempts++
+  try{
+   Promise.resolve(this.rec.play()).then(()=>{if(!this.closed){this.pending=false;this.rejected=false}},()=>{if(!this.closed){this.pending=false;this.rejected=true}})
+  }catch(_){this.pending=false;this.rejected=true}
+ }
+ silentFallback(){
+  // Give permanently unavailable audio the full remaining dialogue time,
+  // without cutting off a playable or temporarily stalled recording.
+  this.rec?.pause();this.silent=true;this.pending=false;this.tail=0
+ }
+ step(dt){
+  if(this.closed||this.done)return this.done
+  if(this.silent){
+   this.clock=Math.min(this.duration,this.clock+dt)
+   if(this.clock>=this.duration)this.tail+=dt
+   this.done=this.tail>=.22
+   return this.done
+  }
+  const rec=this.rec
+  const time=Number.isFinite(rec.currentTime)?rec.currentTime:0
+  if(time>.015){this.started=true;this.wait=0}
+  this.clock=Math.max(0,time)
+  // The actual media-ended event/state, not story elapsed time, unlocks
+  // the handoff. Keep a short natural hold after the last spoken syllable.
+  if(rec.ended){
+   this.tail+=dt;this.done=this.tail>=.22;return this.done
+  }
+  this.tail=0
+  if(rec.error){
+   // Actual decoder failure is distinct from waiting or buffering.
+   // Keep the remaining silent timeline if playback genuinely cannot run.
+   this.silentFallback();return false
+  }
+  if(!this.started){
+   this.wait+=dt
+   if(this.rejected&&!this.pending&&this.attempts<2&&this.wait>=.35){
+    this.tryPlay();this.wait=0
+   }else if((this.rejected&&this.attempts>=2)||this.wait>=15&&time<=.015&&(rec.paused||rec.readyState<=1)){
+    this.silentFallback()
+   }
+  }else if(rec.paused&&!this.pending){
+   // Pause/resume or a temporary interruption must resume at the same
+   // media position, never cause the next scene to start prematurely.
+   this.resumeWait+=dt
+   if(this.resumeWait>=.4){this.resumeWait=0;this.tryPlay()}
+  }else this.resumeWait=0
+  return false
+ }
+ dispose(){
+  this.closed=true
+  if(this.rec&&!this.rec.ended)this.rec.pause()
+ }
+}
