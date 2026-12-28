@@ -649,18 +649,15 @@ const trident={
    this.disc.scale.setScalar(ease((a-6.12)/.87));this.disc.rotation.y=a*.62
    if(!this.ring){this.ring=true;tone(145,455,.75,.31);ripple(hero.p,0xffca54,3.7,.82)}
   }
-  const apparition=ease((a-2.02)/.95)*(1-ease((a-8.15)/1.05))
-  const blessing=ease((a-4.65)/.67)*(1-ease((a-6.35)/.87))
-  divineSky.present('mahadev',apparition,blessing,palm,a)
   if(a>=7.19)$('storyText').textContent='महाकाल त्रिशूल  ◆  अध्याय 9 में अनलॉक'
   if(a>=9.48){story.event=1;story.finish()}
  },
  giftCamera(a){
-  const f=ease((a-1.45)/1.32),d=Math.max(7.5,6.85/cam.aspect)
-  const p=hero.p
-  const oldZ=-19,oldAngle=-.081
-  cam.position.set(d*sin(oldAngle)*(1-f),3.1-.65*f,oldZ+d*cos(oldAngle)+(p.z+d-oldZ-d*cos(oldAngle))*f)
-  cam.lookAt(0,4.85*(1-f)+3.0*f,oldZ*(1-f)+(p.z-2.3)*f)
+  const f=ease((a-1.45)/1.3),u=ease((a-4.64)/2.32)
+  const d=Math.max(8.5,6.85/cam.aspect)
+  const z=-19+5.6*f+6.45*u,angle=-.081-.074*f-2.27*u
+  cam.position.set(d*sin(angle),3.1+.85*u,z+d*cos(angle))
+  cam.lookAt(0,4.85-1.81*f-1.32*u,z)
  },
  begin(){
   $('skipStory').hidden=true
