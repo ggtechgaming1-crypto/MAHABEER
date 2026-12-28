@@ -458,73 +458,34 @@ body.perfect-dodge::after{
 /* AAA subtle cinematic vignette over 3D canvas (non-interactive) */
 @media(pointer:fine){body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(7,4,12,.38) 100%)}}
 
-/* 4-Panel Ancient Scroll Opening Prologue Cutscene */
+/* Full-screen illustrated opening; no game HUD or scenery bleeds through. */
 body.prologueActive #hud,body.prologueActive #touch,body.prologueActive #tools,body.prologueActive #objective{opacity:0!important;pointer-events:none!important}
-#prologueOverlay{
- position:fixed;inset:0;z-index:9999;background:#07050b;
- display:flex;align-items:center;justify-content:center;
- transition:opacity .55s ease;opacity:1;
-}
-#prologueOverlay[hidden]{display:none!important}
-#prologueOverlay.pro-out{opacity:0;pointer-events:none}
-#prologueOverlay .pro-frame{
- position:relative;width:100%;height:100%;overflow:hidden;
- display:flex;align-items:center;justify-content:center;background:#07050b;
-}
-#prologueOverlay .pro-img{
- width:100%;height:100%;object-fit:contain;
- transition:opacity .5s ease;opacity:1;
- will-change:transform,opacity;
-}
-#prologueOverlay.pro-fading .pro-img,
-#prologueOverlay.pro-fading .pro-caption-wrap,
-#prologueOverlay.pro-fading .pro-title{opacity:0}
-@keyframes kbZoomIn{from{transform:scale(1)}to{transform:scale(1.075)}}
-@keyframes kbPanRight{from{transform:scale(1.06) translateX(-1.5%)}to{transform:scale(1.02) translateX(1.5%)}}
-@keyframes kbHeroRise{from{transform:scale(1.01) translateY(1%)}to{transform:scale(1.09) translateY(-1.2%)}}
-#prologueOverlay .kbZoomIn{animation:kbZoomIn 4.2s ease-out forwards}
-#prologueOverlay .kbPanRight{animation:kbPanRight 4.2s ease-in-out forwards}
-#prologueOverlay .kbHeroRise{animation:kbHeroRise 4.2s ease-out forwards}
-#prologueOverlay .pro-vignette{
- position:absolute;inset:0;pointer-events:none;
- background:radial-gradient(ellipse at center,rgba(0,0,0,0) 48%,rgba(5,3,10,.72) 100%),
- linear-gradient(to top,rgba(5,3,10,.92) 0%,rgba(5,3,10,.35) 22%,rgba(0,0,0,0) 45%);
-}
-#prologueOverlay .pro-title{
- position:absolute;top:14%;left:50%;transform:translateX(-50%);
- font-size:clamp(34px,6.2vw,68px);font-weight:800;letter-spacing:.06em;
- color:#ffe29a;text-align:center;white-space:nowrap;
- text-shadow:0 4px 28px rgba(0,0,0,.95),0 0 26px rgba(255,178,62,.75),0 2px 0 #4d2808;
- padding:10px 30px;border-top:2px solid #e6b85c99;border-bottom:2px solid #e6b85c99;
- background:linear-gradient(90deg,rgba(12,7,18,0),rgba(14,8,20,.72) 20%,rgba(14,8,20,.72) 80%,rgba(12,7,18,0));
- transition:opacity .5s ease;
-}
-#prologueOverlay .pro-caption-wrap{
- position:absolute;left:50%;bottom:max(22px,4.5vh);transform:translateX(-50%);
- width:min(900px,90vw);text-align:center;pointer-events:none;
- transition:opacity .45s ease;
-}
-#prologueOverlay .pro-caption{
- margin:0 auto;display:inline-block;max-width:min(820px,88vw);padding:12px 24px;border-radius:12px;
- background:rgba(10,6,16,.76);border:1px solid rgba(235,190,104,.45);
- color:#fff3d4;font-size:clamp(15px,2.1vw,22px);line-height:1.5;font-weight:600;
- text-shadow:0 2px 10px #000;backdrop-filter:blur(4px);
-}
-#prologueOverlay .pro-progress{
- position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.12);
-}
-#prologueOverlay .pro-bar{
- height:100%;width:0;background:linear-gradient(90deg,#d98a2b,#ffe28a);
- box-shadow:0 0 12px #ffbe4d;
-}
-#prologueOverlay .pro-skip{
- position:absolute;top:max(16px,3vh);right:max(18px,3vw);z-index:10;
- padding:9px 18px;border-radius:999px;cursor:pointer;
- background:rgba(16,11,24,.78);color:#ffe6aa;
- border:1px solid rgba(242,196,105,.55);font-size:15px;font-weight:700;
- backdrop-filter:blur(4px);
-}
-#prologueOverlay .pro-skip:active{transform:scale(.94)}
+#prologueOverlay{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
+#prologueOverlay[hidden],#prologueOverlay [hidden]{display:none!important}
+#prologueOverlay .pro-frame{position:relative;width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000}
+#prologueOverlay .pro-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;will-change:transform,opacity;animation-fill-mode:both}
+@keyframes kbZoomIn{0%{transform:scale(1.01);opacity:0}8%{opacity:1}88%{opacity:1}100%{transform:scale(1.085);opacity:.1}}
+@keyframes kbPanRight{0%{transform:scale(1.09) translateX(-2%);opacity:0}8%{opacity:1}88%{opacity:1}100%{transform:scale(1.09) translateX(2%);opacity:.1}}
+@keyframes kbHeroRise{0%{transform:scale(1.04) translateY(1%);opacity:0}8%{opacity:1}88%{opacity:1}100%{transform:scale(1.10) translateY(-1.5%);opacity:.1}}
+#prologueOverlay .kbZoomIn{animation-name:kbZoomIn;animation-timing-function:ease-in-out}
+#prologueOverlay .kbPanRight{animation-name:kbPanRight;animation-timing-function:ease-in-out}
+#prologueOverlay .kbHeroRise{animation-name:kbHeroRise;animation-timing-function:ease-in-out}
+#prologueOverlay .pro-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,#0009 100%),linear-gradient(to top,#000e 0%,#0009 13%,transparent 38%)}
+#prologueOverlay .pro-title{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);color:#fff4db;font-size:clamp(25px,4.4vw,58px);font-weight:800;white-space:nowrap;text-align:center}
+#prologueOverlay .pro-caption-wrap{position:absolute;left:50%;bottom:max(17px,5vh);transform:translateX(-50%);width:min(92vw,1000px);text-align:center;pointer-events:none}
+#prologueOverlay .pro-caption{margin:0 auto;width:100%;max-width:none;text-align:center;color:#fff3dc;font-size:clamp(15px,2.6vw,28px);line-height:1.5;font-weight:650;text-shadow:0 2px 8px #000,0 0 4px #000}
+#prologueOverlay .pro-skip{position:absolute;top:max(12px,3vh);right:max(16px,3vw);z-index:10;padding:7px 15px;border-radius:999px;cursor:pointer;background:#141019bb;color:#ffe6aa;border:1px solid #e6b85c77;font-size:14px;font-weight:700}
+#prologueOverlay .pro-embers{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none}
+#prologueOverlay[data-scene="invasion"] .pro-embers,#prologueOverlay[data-scene="fall"] .pro-embers{display:block}
+#prologueOverlay .pro-embers i{position:absolute;left:var(--x);top:var(--y);width:3px;height:3px;border-radius:50%;background:#ffca70;box-shadow:0 0 9px 2px #f85a2c;animation:proEmber var(--dur) var(--delay) linear infinite}
+@keyframes proEmber{0%{transform:translate(0,24px);opacity:0}20%{opacity:.75}100%{transform:translate(35px,-90px);opacity:0}}
+#prologueOverlay[data-scene="disclaimer"] .pro-vignette,#prologueOverlay[data-scene="after"] .pro-vignette{display:none}
+#prologueOverlay[data-scene="disclaimer"] .pro-title{top:34%;font-size:clamp(21px,3.5vw,43px);color:#e5c37a}
+#prologueOverlay[data-scene="disclaimer"] .pro-caption-wrap{bottom:auto;top:48%;width:min(82vw,850px)}
+#prologueOverlay[data-scene="disclaimer"] .pro-caption{font-size:clamp(15px,2.35vw,24px);line-height:1.65;color:#e9e5df}
+#prologueOverlay[data-scene="after"] .pro-title{top:50%;color:#fff}
+#prologueOverlay.pro-paused *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){#prologueOverlay .pro-img,#prologueOverlay .pro-embers i{animation:none!important}}
 
 /* Bow-time tunnel focus: 10% effect in center, 100% at every edge.
    Smooth feathered radial falloff, not the HUD or controls.
