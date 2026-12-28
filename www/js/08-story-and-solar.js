@@ -1291,16 +1291,15 @@ function makeSurya(gift=0){
 
 const boon={
  start(){
-  this.person??=makeSurya()
-  const {root}=this.person
-  root.visible=false;root.position.set(.96,.06,-.78);root.rotation.y=2.62
+  this.skyFace??=makeBrahmaSky(scene,false,true)
+  this.skyFace.hide()
+  document.body.classList.add('brahmaCloudPrayer')
   hero.p.set(-1.23,0,1.85);hero.body.rotation.y=-.83;pose()
-  this.beam??=box(scene,'#fff0ae',0,0,0,.04,.04,1)
-  this.beam.visible=false
   this.flare??=halo(scene,0xffc633,0,0,0,1)
   this.flare.visible=false
   solar.hide()
   this.completed=false;this.end=null;this.fallback=false;this.lineStarted=false;this.clock=0;this.still=0
+  this.sunGroup=heaven.sun;this.sunScale=heaven.sun.scale.clone();this.sunVisible=heaven.sun.visible
   this.shackles=group(heaven.sun,0,0,.6)
   for(const side of [-1,1]){
    const strand=group(this.shackles)
@@ -1314,14 +1313,16 @@ const boon={
   tone(89,33,1,.33)
  },
  clear(){
-  if(this.person){
-   this.person.root.visible=this.beam.visible=this.flare.visible=false
+  if(this.skyFace){
+   this.skyFace.hide();this.flare.visible=false
+   if(this.sunGroup){this.sunGroup.scale.copy(this.sunScale);this.sunGroup.visible=this.sunVisible;this.sunGroup=null}
    this.shackles?.removeFromParent();this.shackles=null;solar.hide()
   }
+  document.body.classList.remove('brahmaCloudPrayer')
   $('skipStory').hidden=false
  },
  step(dt){
-  const a=story.age,h=hero,{root,body,head,jaw,aura,arms}=this.person
+  const a=story.age,h=hero
   const broken=ease((a-.32)/1.23)
   this.shackles.children.forEach((o,i)=>{
    o.position.set((i?1:-1)*11*broken,-14*broken,0)
@@ -1331,10 +1332,9 @@ const boon={
   heaven.dawn=ease((a-.65)/1.95)
   fill.intensity=1.75+heaven.dawn*1.58;hemi.intensity=1.55+heaven.dawn*.57
   const reveal=ease((a-2.14)/1.72)
-  root.visible=a>2.14
-  body.position.y=2.59*(1-reveal)+.026*sin(a*2)
-  root.scale.setScalar(1.48*(.21+.79*reveal))
-  aura.rotation.z=a*.21
+  // The released sun becomes the cloud apparition; the disk must not
+  // show through the translucent face or obscure the speaking lips.
+  if(this.sunGroup){this.sunGroup.scale.copy(this.sunScale).multiplyScalar(1-.999*reveal);this.sunGroup.visible=reveal<.999}
   if(a>=4.02&&!this.lineStarted){
    this.lineStarted=true
    speakLocal('surya')
@@ -1346,9 +1346,8 @@ const boon={
    this.clock=this.fallback?this.clock+dt:rec.currentTime
    const n=this.clock<suryaLine.cues[1]?0:this.clock<suryaLine.cues[2]?1:2
    if($('storyText').textContent!==suryaLine.phrases[n])$('storyText').textContent=suryaLine.phrases[n]
-   jaw.position.y=-.125-.002*Number(suryaLine.jaw[Math.floor(this.clock*30)]||0)
    if(rec.ended||this.clock>=suryaLine.duration&&this.fallback){
-    rec.pause();this.end=a;jaw.position.y=-.125;$('storyText').textContent=''
+    rec.pause();this.end=a;$('storyText').textContent=''
    }
   }
   const u=this.end===null?-1:a-this.end
@@ -1356,27 +1355,18 @@ const boon={
   pose()
   h.chest.rotation.x-=.41*bow;h.head.rotation.x=.26-.73*bow
   h.right.shoulder.rotation.set(.08+.86*lift,0,.24);h.right.elbow.rotation.x=.29+.65*lift
-  head.rotation.x=-.12+.036*sin(3*a)
-  for(const {s,shoulder,elbow,hand} of arms){
-   const give=s===-1?lift:0
-   shoulder.rotation.set(.16+give*.95,0,s*(.25+.18*give))
-   elbow.rotation.x=.38+give*.36
-   hand.rotation.x=.06-1.35*give
-  }
-  const from=arms[0].hand.getWorldPosition(new V),to=h.right.hand.getWorldPosition(new V)
+  const from=this.skyFace.sourcePoint.clone(),to=h.right.hand.getWorldPosition(new V)
   const ray=ease((u-1.46)/.71),extinguish=ease((u-2.52)/.64)
-  this.beam.visible=ray>0&&extinguish<1
-  if(this.beam.visible){
-   const tip=from.clone().lerp(to,ray)
-   this.beam.position.lerpVectors(from,tip,.5)
-   this.beam.scale.set(.038,.038,from.distanceTo(tip)).multiply(new V(1-extinguish,1-extinguish,1))
-   this.beam.lookAt(tip)
-   this.flare.position.copy(tip)
-  }
+  const k=Math.max(0,(Number.isFinite(this.clock)?this.clock:0)*30),i=Math.floor(k),f=k-i
+  const data=this.lineStarted&&this.end===null?suryaLine.jaw:''
+  const sync=(Number(data[i]||0)*(1-f)+Number(data[i+1]||0)*f)/9
+  const show=reveal*(1-ease((u-4.32)/.9))
+  this.skyFace.update(show,sync,a,ray*(1-extinguish),to)
+  this.flare.position.copy(from).lerp(to,ray)
   const bloom=sin(reveal*PI)
-  this.flare.visible=bloom>.01||this.beam.visible
-  if(bloom>.01)this.flare.position.copy(root.position).add(new V(0,2.6,0))
-  this.flare.scale.setScalar(bloom>.01?bloom*7:1.36*(1-extinguish))
+  this.flare.visible=bloom>.01||ray>0&&extinguish<1
+  if(bloom>.01)this.flare.position.copy(from)
+  this.flare.scale.setScalar(bloom>.01?bloom*3.4:1.36*(1-extinguish))
   if(u>.92){
    const handed=ease((u-1.26)/1.28),vanish=ease((u-4.25)/.48)
    const gift=from.clone().lerp(to,handed);gift.y+=.39*sin(handed*PI)
@@ -1392,11 +1382,10 @@ const boon={
  },
  camera(){
   const a=story.age,u=this.end===null?-1:a-this.end
-  const pan=ease((a-1.71)/1.96),closer=ease((a-4.4)/3.38)*(1-ease((u-.03)/1.45))
-  const tall=cam.aspect<1
-  const dist=Math.max(7.9,6.45/cam.aspect)-closer*(tall?.53:1.17)
-  const look=new V(0,12,-47).lerp(new V(-.29,2.08+closer*.28,.45),pan)
-  cam.position.set(.7+1.9*pan-.8*closer,2.43+.31*pan,8.8+pan*(dist-8.8))
+  const pan=ease((a-1.36)/1.94),p=hero.p
+  const look=new V(0,12,-47).lerp(new V(p.x,3.32,p.z-3.1),pan)
+  const dist=Math.max(8.4,6.45/cam.aspect)
+  cam.position.set(.7+(p.x+.95-.7)*pan,2.43+.29*pan,8.8+pan*(p.z+dist-8.8))
   cam.lookAt(look)
  }
 }
