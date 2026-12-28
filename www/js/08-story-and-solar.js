@@ -142,6 +142,7 @@ const story={
  },
  overlay(on){
   $('story').hidden=!on;document.body.classList.toggle('movie',on)
+  if(!on)divineSky.clear()
  },
  start(kind){
   clearControls();const left=thunder.left;resetAction();if(kind==='pralaya'||kind==='rupture')thunder.left=left;arrival=0;orbit.yaw=orbit.pitch=0
@@ -1203,100 +1204,10 @@ function sunPlate(parent){
  mesh.scale.setScalar(2);mesh.renderOrder=3
  return g
 }
-function makeSurya(gift=0){
- const root=group(scene),body=group(root),chest=group(body,0,1.27),head=group(chest,0,.978,-.015)
- const wind=gift===2
- const skin=surface(wind?0xbd865e:0xc78146),silk=surface(wind?0x3c97ac:0xe38324),trim=surface(wind?0xcfeafa:0xffc240,'steel'),ruby=surface(wind?0x134382:0xa52718),hair=surface(gift===1?0xd8ccbc:0x331925)
- const warm='#ffdc64',arms=[]
- root.scale.setScalar(1.48)
- // Layered saffron dhoti, red stole, embossed chest and lotus pedestal.
- sculpt(body,silk,[[.06,.348,.24],[.18,.365,.217],[.8,.298,.207],[1.19,.274,.161],[1.36,.23,.159]],.16)
- sculpt(chest,skin,[[-.08,.226,.15],[.24,.236,.164],[.53,.34,.212],[.64,.355,.218],[.75,.15,.126],[.888,.104,.111]])
- for(let i=-3;i<=3;i++){
-  organic(body,i%2?trim:silk,i*.075,.7,-.213,.052,.607,.055).rotation.z=i*.034
- }
- taper(body,0xffb727,1.35,.283,.299,.137,.85,24)
- for(const s of [-1,1]){
-  const stole=group(chest,s*.325,.694,0)
-  organic(stole,ruby,0,-.481,.224,.146,.805,.113).rotation.x=-.21
-  organic(stole,trim,0,-.508,.302,.162,.82,.059).rotation.x=-.21
-  organic(stole,ruby,0,0,0,.147,.095,.232)
-  for(let j=0;j<8;j++){
-   const x=s*.034*j
-   organic(chest,trim,x,.375+.0047*j*j,-.235+.0008*j*j,.026,.035,.029)
-   organic(chest,j%2?ruby:trim,x*.85,.558+.0026*j*j,-.224,.026,.026,.024)
-  }
-  const shoulder=group(chest,.379*s,.61),elbow=group(shoulder,0,-.416),hand=group(elbow,0,-.416)
-  arms.push({s,shoulder,elbow,hand})
-  organic(shoulder,skin,0,-.18,0,.123,.296,.132)
-  organic(elbow,skin,0,-.185,0,.096,.253,.107)
-  for(const y of [-.104,-.164])taper(shoulder,0xffbc2a,y,.134,.134,.04)
-  for(const y of [-.248,-.299,-.34])taper(elbow,0xffbe2a,y,.107,.1,.036)
-  fingers(hand,skin,s,true)
- }
- organic(chest,trim,0,.321,-.26,.112,.12,.037)
- organic(chest,ruby,0,.321,-.294,.065,.072,.023)
- organic(head,hair,0,.035,.056,.218,.261,.207)
- sculpt(head,skin,[[-.211,.059,.088,-.069],[-.166,.115,.148,-.027],[-.072,.159,.179], [.021,.173,.192],[.147,.174,.172],[.211,.138,.134]])
- organic(head,skin,0,-.031,-.18,.028,.071,.037)
- const jaw=group(head,0,-.125,-.168)
- organic(head,ruby,0,-.112,-.177,.057,.009,.009)
- organic(jaw,ruby,0,0,0,.05,.012,.013)
- for(let s of [-1,1]){
-  organic(head,hair,.18*s,-.18,.108,.073,.318,.149)
-  organic(head,skin,.17*s,-.026,.005,.039,.074,.034)
-  organic(head,trim,.194*s,-.115,-.026,.041,.089,.035)
-  organic(head,ruby,.194*s,-.158,-.062,.024,.028,.022)
-  organic(head,surface(0xffecc8),.073*s,.001,-.174,.047,.015,.011)
-  organic(head,hair,.072*s,.001,-.186,.014,.016,.006)
-  organic(head,hair,.073*s,.044,-.177,.059,.011,.012).rotation.z=-s*.11
- }
- box(head,0xad2c16,0,.09,-.192,.018,.07,.009)
- organic(head,ruby,0,.054,-.196,.014,.014,.011)
- for(let i=0;i<6;i++){
-  const width=.234-i*.028
-  taper(head,wind?(i%2?0x32768a:0xabcfe3):(i%2?0xf5a12a:0xffd45d),.18+i*.062,width-.02,width,.071,.95,24)
-  organic(head,i%2?trim:ruby,0,.191+i*.061,-width*.942,.026,.039,.029)
- }
- // Jeweled sunburst crest and the two folded edges of the sash.
- for(let i=-3;i<=3;i++){
-  const angle=i*.41
-  const leaf=organic(head,trim,.196*sin(angle),.322-.017*i*i,-.192*cos(angle),.052,.148-.018*Math.abs(i),.037)
-  leaf.rotation.z=-angle*.48
-  organic(head,i%2?ruby:surface(0xffe8a3,'steel'),.201*sin(angle),.317-.016*i*i,-.224*cos(angle),.023,.039,.019)
- }
- organic(head,trim,0,.58,0,.078,.11,.078)
- for(const s of [-1,1]){
-  organic(chest,ruby,s*.302,.528,-.14,.079,.25,.054).rotation.z=-s*.24
-  organic(chest,trim,s*.252,.524,-.183,.017,.27,.016).rotation.z=-s*.24
- }
- const aura=group(chest,0,1.026,.435)
- if(!gift){
- const nimbus=sunPlate(aura);nimbus.scale.setScalar(.77)
- for(let i=0;i<36;i++){
-  const a=TAU*i/36
-  box(aura,warm,.823*sin(a),.823*cos(a),.01,.025,i%2?.171:.387,.033,cone).rotation.z=-a
- }
- halo(chest,0xffa92b,0,.91,.55,3.18)
- }
- const lotus=group(root)
- for(let i=0;i<16;i++){
-  const a=TAU*i/16
-  const petal=organic(lotus,i%2?trim:ruby,.434*sin(a),.075,.434*cos(a),.166,.069,.328)
-  petal.rotation.set(-.28,a,0,'YXZ')
- }
- for(const joint of [head,chest,body,lotus,aura,...arms.flatMap(x=>[x.shoulder,x.elbow])])packDetails(joint)
- return {root,body,head,jaw,aura,arms,chest,lotus}
-}
-
 const boon={
  start(){
-  this.person??=makeSurya()
-  const {root}=this.person
-  root.visible=false;root.position.set(.96,.06,-.78);root.rotation.y=2.62
+  this.source=new V(-1.23,6.0,-4.8)
   hero.p.set(-1.23,0,1.85);hero.body.rotation.y=-.83;pose()
-  this.beam??=box(scene,'#fff0ae',0,0,0,.04,.04,1)
-  this.beam.visible=false
   this.flare??=halo(scene,0xffc633,0,0,0,1)
   this.flare.visible=false
   solar.hide()
@@ -1314,14 +1225,13 @@ const boon={
   tone(89,33,1,.33)
  },
  clear(){
-  if(this.person){
-   this.person.root.visible=this.beam.visible=this.flare.visible=false
-   this.shackles?.removeFromParent();this.shackles=null;solar.hide()
-  }
+  if(this.flare)this.flare.visible=false
+  this.shackles?.removeFromParent();this.shackles=null;solar.hide()
+  divineSky.clear()
   $('skipStory').hidden=false
  },
  step(dt){
-  const a=story.age,h=hero,{root,body,head,jaw,aura,arms}=this.person
+  const a=story.age,h=hero
   const broken=ease((a-.32)/1.23)
   this.shackles.children.forEach((o,i)=>{
    o.position.set((i?1:-1)*11*broken,-14*broken,0)
@@ -1331,10 +1241,6 @@ const boon={
   heaven.dawn=ease((a-.65)/1.95)
   fill.intensity=1.75+heaven.dawn*1.58;hemi.intensity=1.55+heaven.dawn*.57
   const reveal=ease((a-2.14)/1.72)
-  root.visible=a>2.14
-  body.position.y=2.59*(1-reveal)+.026*sin(a*2)
-  root.scale.setScalar(1.48*(.21+.79*reveal))
-  aura.rotation.z=a*.21
   if(a>=4.02&&!this.lineStarted){
    this.lineStarted=true
    speakLocal('surya')
@@ -1346,9 +1252,8 @@ const boon={
    this.clock=this.fallback?this.clock+dt:rec.currentTime
    const n=this.clock<suryaLine.cues[1]?0:this.clock<suryaLine.cues[2]?1:2
    if($('storyText').textContent!==suryaLine.phrases[n])$('storyText').textContent=suryaLine.phrases[n]
-   jaw.position.y=-.125-.002*Number(suryaLine.jaw[Math.floor(this.clock*30)]||0)
    if(rec.ended||this.clock>=suryaLine.duration&&this.fallback){
-    rec.pause();this.end=a;jaw.position.y=-.125;$('storyText').textContent=''
+    rec.pause();this.end=a;$('storyText').textContent=''
    }
   }
   const u=this.end===null?-1:a-this.end
@@ -1356,26 +1261,13 @@ const boon={
   pose()
   h.chest.rotation.x-=.41*bow;h.head.rotation.x=.26-.73*bow
   h.right.shoulder.rotation.set(.08+.86*lift,0,.24);h.right.elbow.rotation.x=.29+.65*lift
-  head.rotation.x=-.12+.036*sin(3*a)
-  for(const {s,shoulder,elbow,hand} of arms){
-   const give=s===-1?lift:0
-   shoulder.rotation.set(.16+give*.95,0,s*(.25+.18*give))
-   elbow.rotation.x=.38+give*.36
-   hand.rotation.x=.06-1.35*give
-  }
-  const from=arms[0].hand.getWorldPosition(new V),to=h.right.hand.getWorldPosition(new V)
-  const ray=ease((u-1.46)/.71),extinguish=ease((u-2.52)/.64)
-  this.beam.visible=ray>0&&extinguish<1
-  if(this.beam.visible){
-   const tip=from.clone().lerp(to,ray)
-   this.beam.position.lerpVectors(from,tip,.5)
-   this.beam.scale.set(.038,.038,from.distanceTo(tip)).multiply(new V(1-extinguish,1-extinguish,1))
-   this.beam.lookAt(tip)
-   this.flare.position.copy(tip)
-  }
+  const from=this.source.clone(),to=h.right.hand.getWorldPosition(new V)
+  const ray=ease((u-.86)/.83),extinguish=ease((u-3.14)/.85)
+  divineSky.present('surya',reveal*(1-ease((u-4.32)/.9)),ray*(1-extinguish),to,a)
+  this.flare.position.copy(from).lerp(to,ray)
   const bloom=sin(reveal*PI)
-  this.flare.visible=bloom>.01||this.beam.visible
-  if(bloom>.01)this.flare.position.copy(root.position).add(new V(0,2.6,0))
+  this.flare.visible=bloom>.01||ray>0&&extinguish<1
+  if(bloom>.01)this.flare.position.copy(from)
   this.flare.scale.setScalar(bloom>.01?bloom*7:1.36*(1-extinguish))
   if(u>.92){
    const handed=ease((u-1.26)/1.28),vanish=ease((u-4.25)/.48)
@@ -1392,11 +1284,10 @@ const boon={
  },
  camera(){
   const a=story.age,u=this.end===null?-1:a-this.end
-  const pan=ease((a-1.71)/1.96),closer=ease((a-4.4)/3.38)*(1-ease((u-.03)/1.45))
-  const tall=cam.aspect<1
-  const dist=Math.max(7.9,6.45/cam.aspect)-closer*(tall?.53:1.17)
-  const look=new V(0,12,-47).lerp(new V(-.29,2.08+closer*.28,.45),pan)
-  cam.position.set(.7+1.9*pan-.8*closer,2.43+.31*pan,8.8+pan*(dist-8.8))
+  const pan=ease((a-1.36)/1.94),p=hero.p
+  const look=new V(0,12,-47).lerp(new V(p.x,3.2,p.z-2.4),pan)
+  const dist=Math.max(7.5,6.45/cam.aspect)
+  cam.position.set(.7+(p.x-.7)*pan,2.43+.22*pan,8.8+pan*(p.z+dist-8.8))
   cam.lookAt(look)
  }
 }

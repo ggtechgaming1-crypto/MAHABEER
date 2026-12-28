@@ -1871,7 +1871,7 @@ function frame(){
  const movieBoss=state==='play'&&(defeat.active||story.active&&['mace','eclipse','arrival8','vajraEntry','raktaEntry','raktaShift'].includes(story.kind))
  const oldFill=fill.intensity,oldHemi=hemi.intensity
  if(movieBoss){const age=defeat.active?defeat.age:story.age,blend=ease(age/.38);fill.intensity=oldFill*(1+.38*blend);hemi.intensity=oldHemi*(1+.12*blend)}
- try{r.render(prayer.active?prayer.view.world:scene,cam);if(state==="play"&&!prayer.active)highlightPass()}finally{fill.intensity=oldFill;hemi.intensity=oldHemi}
+ try{r.render(prayer.active?prayer.view.world:scene,cam);if(state==="play"&&!prayer.active)highlightPass();if(typeof divineSky!=='undefined')divineSky.draw()}finally{fill.intensity=oldFill;hemi.intensity=oldHemi}
  if(close)for(const e of enemies)e.root.visible=true
  requestAnimationFrame(frame)
 }

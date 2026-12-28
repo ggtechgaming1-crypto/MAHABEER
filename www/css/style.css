@@ -567,3 +567,6 @@ body #brHud{top:var(--safe-top)}
   padding:4px 8px;line-height:1.4;overflow-wrap:anywhere
  }
 }
+
+/* Celestial grant: keep the floating combat target control out of the cinematic. */
+body.divineBlessing #aimSwitchBtn{visibility:hidden;pointer-events:none}
