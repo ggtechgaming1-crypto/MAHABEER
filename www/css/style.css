@@ -567,3 +567,6 @@ body #brHud{top:var(--safe-top)}
   padding:4px 8px;line-height:1.4;overflow-wrap:anywhere
  }
 }
+
+/* Only the Brahmadev prayer preview hides the floating combat aim button. */
+body.brahmaCloudPrayer #aimSwitchBtn{visibility:hidden;pointer-events:none}
