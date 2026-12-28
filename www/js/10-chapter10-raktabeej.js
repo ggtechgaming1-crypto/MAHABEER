@@ -623,7 +623,7 @@ function makePrayer(n){
   organic(g,trim,s*.036,.064,0,.008,.034,.028)
   packDetails(g);palms.push(g)
  }
- const skyFace=n===1?makeBrahmaSky(world):null
+ const skyFace=makeBrahmaSky(world,wind)
  if(skyFace)god.root.removeFromParent()
  return {world,anchor,god,dais,source,motes,offering,ray,spirals,palms,star,flare,accent,skyFace}
 }
@@ -645,7 +645,7 @@ const prayer={
   if(!enemies.includes(e)||powers.owns(n))return false
   this.n=n;this.boss=e;this.active=true
   this.view=this.sets[n]??=makePrayer(n)
-  document.body.classList.toggle('brahmaCloudPrayer',n===1)
+  document.body.classList.add('brahmaCloudPrayer')
   this.savedYaw=hero.body.rotation.y
   this.savedOrbit=[orbit.yaw,orbit.pitch]
   voice?.pause();voice=null
