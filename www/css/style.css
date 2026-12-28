@@ -570,3 +570,5 @@ body #brHud{top:var(--safe-top)}
 
 /* Only the Brahmadev prayer preview hides the floating combat aim button. */
 body.brahmaCloudPrayer #aimSwitchBtn{visibility:hidden;pointer-events:none}
+
+body.kaalRescueMovie #aimSwitchBtn{visibility:hidden;pointer-events:none}

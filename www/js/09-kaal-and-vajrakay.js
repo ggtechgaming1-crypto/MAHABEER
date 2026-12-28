@@ -19,6 +19,8 @@ const kaal={
   light.intensity=this.fort.bolts.some(o=>o.visible)?4.57:3.28
  },
  clear(){
+  if(typeof kaalRescue!=='undefined')kaalRescue.cancel()
+  if(typeof mahadevBoon!=='undefined')mahadevBoon.clear()
   if(this.fx)this.fx.root.visible=false
   $('skipStory').hidden=false
   $('hud').classList.remove('kaal')
@@ -80,7 +82,7 @@ const kaal={
  army(){
   this.fort.blocks.visible=false
   clearControls();resetAction()
-  wave=3;hp=stats.max;arrival=0;orbit.yaw=orbit.pitch=0
+  wave=3;hp=Math.max(1,Math.floor(stats.max*.09));arrival=0;orbit.yaw=orbit.pitch=0
   hero.p.set(0,0,1.8);hero.body.rotation.y=0;focus.copy(hero.p);pose()
   spawn();notice=999
   trident.left=0;this.save('army');say('अध्याय 9  ◆  छाया-सेना  ·  महाकाल त्रिशूल चलाओ',8)
@@ -231,6 +233,7 @@ const kaal={
   }
  },
  beginMovie(kind){
+  if(kind==='kaalRescue')return kaalRescue.start()
   this.from=hero.p.clone();this.beats=0;notice=0
   $('skipStory').hidden=!['mountain','cross','arrival8'].includes(kind)
   if(kind==='arrival8'||kind==='rupture'){
@@ -248,16 +251,17 @@ const kaal={
    this.disarm(e);face(e,hero.p);e.open=e.recovery=0
    $('storyText').textContent='कवच भंग  ◆  दूसरा चरण'
    tone(78,219,.97,.26)
-  }else trident.reveal()
+  }else mahadevBoon.start()
  },
  endMovie(kind){
+  if(kind==='kaalRescue')return kaalRescue.end()
   $('skipStory').hidden=false;run=0
   if(kind==='mountain'||kind==='cross'){
    if(kind==='cross'){hero.p.set(0,0,4);hp=Math.min(stats.max,hp+30)}
    focus.copy(hero.p);spawn();return
   }
   if(kind==='gift8'){
-   trident.clear()
+   mahadevBoon.clear();trident.clear()
    this.won=true;remember(8);this.save('army');enter(8);return
   }
   const e=enemies[0]
@@ -267,7 +271,8 @@ const kaal={
  },
  movie(dt){
   const a=story.age,kind=story.kind,e=enemies[0]
-  if(kind==='gift8')return trident.gift(a)
+  if(kind==='kaalRescue')return kaalRescue.step(dt)
+  if(kind==='gift8')return mahadevBoon.step(dt)
   if(kind==='mountain'||kind==='cross'){
    if(kind==='cross'){
     run=1;stride+=dt*12;hero.p.lerpVectors(this.from,new V(0,0,4),ease(a/2.4))
@@ -329,7 +334,8 @@ const kaal={
  },
  camera(){
   const a=story.age,kind=story.kind,e=enemies[0]
-  if(kind==='gift8')return trident.giftCamera(a)
+  if(kind==='kaalRescue')return kaalRescue.camera()
+  if(kind==='gift8')return mahadevBoon.camera()
   if(kind==='mountain'){
    const f=ease(a/3.6)
    cam.position.set(-1.66*(1-f),3.2+f*3.45,27+f*2)
@@ -566,16 +572,17 @@ const trident={
   $('touch').classList.remove('trial')
   $('skipStory').hidden=false
  },
+ danger(){return hp>0&&hp<stats.max*.1},
  vulnerable(e){
-  return e.boss&&e.hp>0&&10*e.hp<=e.max&&!e.shifting
+  return e.boss&&e.hp>0&&!e.shifting&&!e.solarSealed&&this.danger()
  },
  visible(){
   if(place===11)return true
-  return this.owned&&(place!==9||enemies.some(e=>e.type==='raktabeej'&&this.vulnerable(e)))&&!puzzle.active&&!objective&&enemies.every(e=>!e.boss||this.vulnerable(e))
+  return this.owned&&!puzzle.active&&!objective
  },
  allowed(){
-  return this.visible()&&!this.left&&state==='play'&&!cinematic()&&!rain.active&&
-   !waitWave&&!arrival&&!!enemies.length&&(place!==3||abyss.phase!=='bridge')
+  return this.visible()&&this.danger()&&!this.left&&state==='play'&&!cinematic()&&!rain.active&&
+   !waitWave&&!arrival&&!!enemies.length&&(place===11||enemies.some(e=>e.hp>0&&!e.solarSealed&&!e.shifting))&&(place!==3||abyss.phase!=='bridge')
  },
  hud(){
   const trial=kaal.trial()

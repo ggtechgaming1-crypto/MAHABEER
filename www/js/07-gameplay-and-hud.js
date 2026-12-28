@@ -630,6 +630,7 @@ function stepEffects(dt){
 }
 function hit(e,raw,kind,source=null){
  if(e&&e.type==='bossRankPart'&&typeof bossRankPlay!=='undefined'){bossRankPlay.onHit(e,raw,kind,source);return}
+ if(typeof kaalRescue!=='undefined'&&(e===kaalRescue.pending||kaalRescue.active&&e===kaalRescue.e))return
  if(e.hp<=0||e.shifting||story.active&&place>=7&&kind!=='pralaya'&&kind!=='solarSpear'||kaal.trial()&&kind!=='pralaya')return
  if(e.solarSealed){
   if(!e.blockedUntil||gameTime>=e.blockedUntil){pop(e.p,'कवच सुरक्षित','#ffe3a1',3.15);e.blockedUntil=gameTime+.58;if(kind==='blade')weaponSfx.play('armorHit',.84);else if(kind!=='shot')tone(581,305,.17,.15)}
@@ -649,21 +650,24 @@ function hit(e,raw,kind,source=null){
  }
  if(!fixed&&e.type==='warden'&&e.open>0)dmg=Math.round(dmg*2.4)
  if(e.type==='vajrakay'&&!finishing){
-  if(e.finishReady)return
+  if(e.finishReady){if(trident.danger())return;e.finishReady=false}
   if(!fixed&&e.open>0)dmg=Math.round(dmg*1.6)
   if(e.phase===1&&e.hp-dmg<=e.max/2){e.phase=2;ripple(e.p,0xffc44e,6,.65);say('वज्रकाय  ◆  दूसरा चरण',2.2)}
   const floor=Math.floor(e.max*.1);
-  if(e.hp-dmg<=floor){
+  if(trident.danger()&&e.hp-dmg<=floor){
    dmg=e.hp-floor;e.finishReady=true;vajra.cancel(e);trident.left=0
    say('महाकाल त्रिशूल  ◆  अंतिम वार करो!',6)
   }
  }
  if(e.type==='raktabeej'&&!finishing){
-  if(e.finishReady)return
+  if(e.finishReady){if(trident.danger())return;e.finishReady=false}
   if(e.phase===1&&e.hp-dmg<=e.max/2){dmg=e.hp-e.max/2;e.shifting=true;rakta.cancel(e)}
-  else if(e.hp-dmg<=Math.floor(e.max*.1)){dmg=e.hp-Math.floor(e.max*.1);e.finishReady=true;rakta.cancel(e);trident.left=0;say('महाकाल त्रिशूल  ◆  अंतिम वार करो!',6)}
+  else if(trident.danger()&&e.hp-dmg<=Math.floor(e.max*.1)){dmg=e.hp-Math.floor(e.max*.1);e.finishReady=true;rakta.cancel(e);trident.left=0;say('महाकाल त्रिशूल  ◆  अंतिम वार करो!',6)}
  }
  dmg=prayer.limit(e,dmg)
+ if(place===7&&e.type==='kaalasur'&&e.phase===2&&dmg>0&&e.hp-dmg<=Math.floor(e.max*.1)){
+  dmg=Math.max(0,e.hp-Math.floor(e.max*.1));kaalRescue.pending=e
+ }
  if(!dmg)return
  e.hp-=dmg
  contact.strike(e,kind,source)
@@ -1373,6 +1377,7 @@ function play(dt){
  if(defeat.active){defeat.step(dt);return}
  if(story.active){story.step(dt);return}
  if(agni.active){agni.step(dt);return}
+ if(typeof kaalRescue!=='undefined'&&kaalRescue.begin())return
  if(prayer.begin())return
  orbit.step(dt)
  if(place===3&&abyss.sequence(dt))return

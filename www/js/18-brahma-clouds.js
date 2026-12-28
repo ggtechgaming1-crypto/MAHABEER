@@ -1,12 +1,12 @@
 // Brahmadev's review-only celestial rig. All rendering is in the 3D prayer
 // scene: curved facial surfaces with a real moving lip seam, scene lighting,
 // and depth-separated cloud layers. No screen-space picture overlay.
-function makeBrahmaSky(world,wind=false,sun=false){
+function makeBrahmaSky(world,wind=false,sun=false,shiva=false){
  const ox=sun?-1.23:0,oz=sun?1.85:0
- const root=group(world,ox,sun?7.95:wind?6.9:6.0,-8.2+oz),H=9.6,lipV=sun?.789:wind?.687:.589,lipR=sun?.086:wind?.073:.055
- const name=sun?"Suryadev":wind?"Pawan Dev":"Brahmadev",baseY=sun?7.95:wind?6.88:5.85
+ const root=group(world,ox,shiva?7.6:sun?7.95:wind?6.9:6.0,-8.2+oz),H=9.6,lipV=shiva?.753:sun?.789:wind?.687:.589,lipR=shiva?.079:sun?.086:wind?.073:.055
+ const name=shiva?"Mahadev":sun?"Suryadev":wind?"Pawan Dev":"Brahmadev",baseY=shiva?7.6:sun?7.95:wind?6.88:5.85
  root.visible=false;root.scale.set(1.18,1.10,1)
- const faceMap=new T.TextureLoader().load(sun?'assets/suryadev/albedo.webp':wind?'assets/pawan/albedo.webp':'assets/brahma/albedo.webp')
+ const faceMap=new T.TextureLoader().load(shiva?'assets/mahadev/albedo.webp':sun?'assets/suryadev/albedo.webp':wind?'assets/pawan/albedo.webp':'assets/brahma/albedo.webp')
  faceMap.colorSpace=T.SRGBColorSpace
  const drift={value:0}
  const G=(u,v,x,y,sx,sy)=>Math.exp(-(((u-x)/sx)**2)-(((v-y)/sy)**2))
@@ -15,10 +15,10 @@ function makeBrahmaSky(world,wind=false,sun=false){
  function vertex(u,v,part,open){
   const dx=(u-.5)/.43,dy=(v-.49)/.72
   let z=1.12*Math.sqrt(Math.max(.025,1-dx*dx-dy*dy))
-  z+=.19*G(u,v,.503,sun?.65:wind?.554:.484,.038,.094) // nose bridge
-  z+=.24*G(u,v,.503,sun?.696:wind?.619:.515,.034,.033) // nose tip
-  z+=.19*(G(u,v,.391,sun?.67:wind?.58:.488,.08,.065)+G(u,v,.616,sun?.67:wind?.58:.488,.08,.065))
-  z-=.08*(G(u,v,.426,sun?.574:wind?.49:.435,.044,.032)+G(u,v,.580,sun?.574:wind?.49:.435,.044,.032))
+  z+=.19*G(u,v,.503,shiva?.605:sun?.65:wind?.554:.484,.038,.094) // nose bridge
+  z+=.24*G(u,v,.503,shiva?.662:sun?.696:wind?.619:.515,.034,.033) // nose tip
+  z+=.19*(G(u,v,.391,shiva?.627:sun?.67:wind?.58:.488,.08,.065)+G(u,v,.616,shiva?.627:sun?.67:wind?.58:.488,.08,.065))
+  z-=.08*(G(u,v,.426,shiva?.548:sun?.574:wind?.49:.435,.044,.032)+G(u,v,.580,shiva?.548:sun?.574:wind?.49:.435,.044,.032))
   z+=.075*G(u,v,.503,lipV,.074,.034)
   z+=.17*G(u,v,.5,.24,.18,.16) // crown sits forward
   let x=(u-.5)*H,y=(.5-v)*H
@@ -51,7 +51,7 @@ function makeBrahmaSky(world,wind=false,sun=false){
   geom.morphAttributes.position=[new T.Float32BufferAttribute(morph,3)]
   return geom
  }
- const material=new T.MeshStandardMaterial({map:faceMap,color:sun?0xffdcb5:wind?0xd1e4f4:0xe8d6bf,roughness:.95,metalness:0,emissive:0xffffff,emissiveMap:faceMap,emissiveIntensity:.32,transparent:true,depthWrite:false,side:T.DoubleSide,opacity:0,alphaTest:.016})
+ const material=new T.MeshStandardMaterial({map:faceMap,color:shiva?0xc2d9f5:sun?0xffdcb5:wind?0xd1e4f4:0xe8d6bf,roughness:.95,metalness:0,emissive:0xffffff,emissiveMap:faceMap,emissiveIntensity:.32,transparent:true,depthWrite:false,side:T.DoubleSide,opacity:0,alphaTest:.016})
  material.onBeforeCompile=shader=>{
   shader.uniforms.cloudAge=drift
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vFaceUv;').replace('#include <uv_vertex>','#include <uv_vertex>\nvFaceUv=uv;')
@@ -66,10 +66,10 @@ function makeBrahmaSky(world,wind=false,sun=false){
    float veil=clamp(.50+.38*c-.39*smoothstep(.37,.8,n),.10,.81);
    float rim=(1.-.73*smoothstep(.12,.34,abs(uvF.x-.5)))*smoothstep(.055,.34,uvF.y)*(1.-.72*smoothstep(.66,.97,uvF.y));
    diffuseColor.a*=veil*rim;
-   diffuseColor.rgb=mix(diffuseColor.rgb,${sun?'vec3(.94,.68,.34)':wind?'vec3(.50,.71,.85)':'vec3(.83,.65,.46)'},.18+.24*(1.-veil));
+   diffuseColor.rgb=mix(diffuseColor.rgb,${shiva?'vec3(.56,.69,.86)':sun?'vec3(.94,.68,.34)':wind?'vec3(.50,.71,.85)':'vec3(.83,.65,.46)'},.18+.24*(1.-veil));
    #include <alphatest_fragment>`)
  }
- material.customProgramCacheKey=()=>sun?'surya-sky-v1':wind?'pawan-sky-v1':'brahma-sky-v1'
+ material.customProgramCacheKey=()=>shiva?'mahadev-sky-v1':sun?'surya-sky-v1':wind?'pawan-sky-v1':'brahma-sky-v1'
  const upper=new T.Mesh(meshPart(0),material),lower=new T.Mesh(meshPart(1),material)
  upper.name=name+' upper face';lower.name=name+' articulated lower jaw'
  upper.renderOrder=5;lower.renderOrder=5;root.add(upper,lower)
@@ -102,7 +102,7 @@ function makeBrahmaSky(world,wind=false,sun=false){
    const m=Math.max(0,1-u*u-v*v),a=Math.max(0,Math.min(1,(m*(.41+n)-.075)*1.48))*(.45+.55*n)
    const lit=Math.max(0,Math.min(1,.42+.54*n-.13*v))
    let k=(y*w+x)*4
-   data.data[k]=sun?205+50*lit:wind?142+96*lit:176+79*lit;data.data[k+1]=sun?150+99*lit:wind?174+81*lit:135+111*lit;data.data[k+2]=sun?89+117*lit:wind?203+52*lit:111+109*lit;data.data[k+3]=Math.round(a*255)
+   data.data[k]=shiva?130+100*lit:sun?205+50*lit:wind?142+96*lit:176+79*lit;data.data[k+1]=shiva?155+90*lit:sun?150+99*lit:wind?174+81*lit:135+111*lit;data.data[k+2]=shiva?190+65*lit:sun?89+117*lit:wind?203+52*lit:111+109*lit;data.data[k+3]=Math.round(a*255)
   }
   c.putImageData(data,0,0)
  })
@@ -119,7 +119,7 @@ function makeBrahmaSky(world,wind=false,sun=false){
  ]
  for(let i=0;i<cloudLayout.length;i++){
   const [x,y,z,w,h,o]=cloudLayout[i],front=z>-8
-  const mat=new T.SpriteMaterial({map:cloudMap,color:sun?(front?0xffe3a8:0xffb768):wind?(front?0xc9eaff:0x86adcd):(front?0xffddab:0xc79c85),transparent:true,depthWrite:false,opacity:0})
+  const mat=new T.SpriteMaterial({map:cloudMap,color:shiva?(front?0xc5ddff:0x7389a9):sun?(front?0xffe3a8:0xffb768):wind?(front?0xc9eaff:0x86adcd):(front?0xffddab:0xc79c85),transparent:true,depthWrite:false,opacity:0})
   const sprite=new T.Sprite(mat);sprite.scale.set(w,h,1);sprite.position.set(x+ox,y,z+oz);sprite.renderOrder=front?7:2;world.add(sprite)
   clouds.push({sprite,x:x+ox,y,z:z+oz,w,h,o,front})
  }
@@ -129,18 +129,18 @@ function makeBrahmaSky(world,wind=false,sun=false){
   const d=c.createImageData(w,h)
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const f=y/h,b=1-Math.abs(x/w-.5)*2,edge=Math.max(0,b)**2.5
-   const k=(y*w+x)*4;d.data[k]=wind?180:255;d.data[k+1]=wind?240:230;d.data[k+2]=wind?255:177;d.data[k+3]=Math.round(255*edge*Math.sin(Math.PI*f)**.5)
+   const k=(y*w+x)*4;d.data[k]=(wind||shiva)?180:255;d.data[k+1]=(wind||shiva)?240:230;d.data[k+2]=(wind||shiva)?255:177;d.data[k+3]=Math.round(255*edge*Math.sin(Math.PI*f)**.5)
   }
   c.putImageData(d,0,0)
  })
- const stream=group(world),streamMat=new T.MeshBasicMaterial({map:rayTexture,color:wind?0x9defff:0xffdfab,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,opacity:0})
+ const stream=group(world),streamMat=new T.MeshBasicMaterial({map:rayTexture,color:(wind||shiva)?0x9defff:0xffdfab,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,opacity:0})
  for(let i=0;i<3;i++){const q=new T.Mesh(new T.PlaneGeometry(1,1),streamMat);q.rotation.y=i*Math.PI/3;stream.add(q);q.renderOrder=8}
- const sparkMat=new T.SpriteMaterial({map:haze,color:wind?0xb7f8ff:0xffdaa0,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:0})
+ const sparkMat=new T.SpriteMaterial({map:haze,color:(wind||shiva)?0xb7f8ff:0xffdaa0,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:0})
  const sparks=Array.from({length:20},()=>{const q=new T.Sprite(sparkMat);q.renderOrder=9;world.add(q);return q})
  let amount=0
  const sourcePoint=new V(ox,3.9,-7.2+oz)
  function update(show,jaw,age,power,target){
-  root.visible=show>.005;material.opacity=.88*show;mouthMat.opacity=.58*show;drift.value=age
+  root.visible=show>.005;material.opacity=(shiva?.95:.88)*show;mouthMat.opacity=.58*show;drift.value=age
   root.rotation.y=.07+.035*sin(age*.55);root.rotation.x=-.045+.018*sin(age*.66)
   root.position.y=baseY+.07*sin(age*.81)
   if(!Number.isFinite(amount))amount=0
@@ -149,8 +149,8 @@ function makeBrahmaSky(world,wind=false,sun=false){
   for(let i=0;i<clouds.length;i++){
    const q=clouds[i],phase=age*(q.front?.23:.12)*(wind?1.5:1)+i*1.6
    q.sprite.position.set(q.x+(.66+.06*(i%3))*sin(phase),q.y+.24*sin(phase*.84),q.z+.13*cos(phase))
-   q.sprite.material.opacity=q.o*(sun?show:.26+.74*show)*(.88+.12*sin(phase*.8))
-   q.sprite.visible=!sun||show>.005
+   q.sprite.material.opacity=q.o*(shiva&&q.front&&q.y>=3.8&&q.y<=5.2?.60:1)*((sun||shiva)?show:.26+.74*show)*(.88+.12*sin(phase*.8))
+   q.sprite.visible=!(sun||shiva)||show>.005
   }
   stream.visible=power>.004;streamMat.opacity=power*.34;sparkMat.opacity=power*.52
   const diff=target.clone().sub(sourcePoint),len=diff.length()

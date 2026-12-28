@@ -182,7 +182,7 @@ const story={
  finish(){
   if(this.kind==='breach'&&!gateFilm.done)return
   if(this.kind==='prayer')return
-  if(this.kind==='blessing'&&!boon.completed||['rupture','gift8','pralaya','sunSpear'].includes(this.kind)&&!this.event)return
+  if(this.kind==='blessing'&&!boon.completed||['rupture','kaalRescue','gift8','pralaya','sunSpear'].includes(this.kind)&&!this.event)return
   hero.root.visible=true;this.active=false;entryMagic.end();this.overlay(false);voice?.pause();voice=null
   clearControls();hero.blade.visible=hero.bow.visible=true
   hero.bow.scale.setScalar(1);hero.blade.scale.setScalar(1)
