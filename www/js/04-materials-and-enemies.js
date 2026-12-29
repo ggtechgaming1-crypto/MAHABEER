@@ -199,7 +199,8 @@ function makeHead(parent,k){
    halo(skull,frost?0x13cfff:0xff6504,x,0,-.18,.079)
   }
  }
- if(!brute){
+ if(human)sunDress.hair(skull)
+ else if(!brute){
   const rand=seeded(32+k),hair=human?veerFinish.roots:surface(frost?0x465462:0x241c1c)
   organic(skull,hair,0,.136,.053,.19,.137,.203)
   organic(skull,hair,0,.04,.145,.163,.174,.09)
