@@ -253,16 +253,30 @@ const sunDress=(()=>{
    organic(head,gold,s*.195,-.147,-.021,.009,.014,.009)
    organic(head,gold,s*.195,-.083,-.021,.011,.011,.009)
    const {shoulder,elbow}=arms[s<0?0:1]
+   // Sample the arm's actual elliptical cross sections, including the
+   // triceps and forearm ridges. Fold both edges back into the skin.
+   const armGeo=shoulder.children.find(o=>o.isSkinnedMesh).geometry
+   const src=armGeo.attributes.position
+   const cols=handheld?28:36,rows=src.count/(cols+1)-1
    function band(anchor,upper){
     function point(a,v,add=0){
      const outer=(.5+.5*s*sin(a))**9
-     const w=upper?.103-.005*v:.057+.028*v**1.55
-     const depth=upper?w+.022:w-.01*(1-v)
      const y=upper?-.203+.058*v+.016*outer*(2*v-1):-.365+.167*v+.044*outer*v
-     return [sin(a)*(w+add)-(upper?.007*s:0),y,-cos(a)*(depth+add)-(upper?.005:0)]
+     const u=(a/TAU+.75)%1*cols
+     const row=(src.getY(0)-y+(upper?0:.399))*rows/(src.getY(0)-src.getY(src.count-1))
+     const i=Math.floor(u),j=Math.floor(row),n=j*(cols+1)+i
+     const sample=k=>{
+      const at=b=>src.array[b*3+k]*(1-u+i)+src.array[(b+1)*3+k]*(u-i)
+      return at(n)*(1-row+j)+at(n+cols+1)*(row-j)
+     }
+     const rim=add+.008
+     return [sample(0)+rim*sin(a),y,sample(2)-rim*cos(a)]
     }
     piece(anchor,metal.cuirass,grid(32,8,(u,v)=>[...point(u*TAU,v),2*u,.24+v*.55]))
-    for(const v of [0,1])cord(anchor,gold,Array.from({length:30},(_,i)=>point(i*TAU/30,v,.002)),.005,true)
+    for(const v of [0,1]){
+     piece(anchor,gold,grid(32,1,(u,t)=>point(u*TAU,v,-.019*t)))
+     cord(anchor,gold,Array.from({length:32},(_,i)=>point(i*TAU/32,v,.001)),.0045,true)
+    }
     const [x,y,z]=point(s*PI/2,.52,.003)
     const boss=ring(anchor,gold,x,y,z,upper?.03:.033,upper?.031:.047,.005)
     boss.rotation.set(0,PI/2,s*(upper?.06:-.14),'ZYX')
@@ -348,8 +362,8 @@ const sunDress=(()=>{
   const waves=group(head)
   function lock(points,radius){
    const path=new T.CatmullRomCurve3(points.map(p=>new V(...p)))
-   const n=16,frames=path.computeFrenetFrames(n,false)
-   const g=grid(8,n,(u,v,i,j)=>{
+   const n=radius<.015?13:19,frames=path.computeFrenetFrames(n,false)
+   const g=grid(radius<.015?4:8,n,(u,v,i,j)=>{
     const p=path.getPointAt(v),taper=(.65+.4*sin(PI*v))*(1-v**5)
     p.addScaledVector(frames.normals[j],radius*taper*cos(TAU*u))
     p.addScaledVector(frames.binormals[j],radius*taper*sin(TAU*u))
@@ -384,6 +398,21 @@ const sunDress=(()=>{
    lock([[x*.51,.218,.072],[x*.87,.189,z-.027],[x+q,.094,z+.012],
     [x-q,.005,z],[x+q,-.091,z+.009],[x-q*.4,-.184+q,z-.013],
     [x+q,-.227+q,z-.065],[x-.024,-.19+q,z-.1]],.038+rnd()*.012)
+  }
+  // Finer flyaways interrupt the silhouettes of the larger swept waves.
+  for(const s of [-1,1]){
+   for(let k=0;k<8;k++){
+    const j=k*.006,d=.018*sin(2*k)
+    lock([[-.034,.177,-.125],[s*(.024+j),.236+d,-.177+j],[s*(.086+j),.209+d,-.169+j],
+      [s*(.149+j),.122+d,-.121+j],[s*(.197+j),.095+d,-.077+j],[s*(.18+j),.145,-.068+j]],.007)
+    lock([[s*.159,.157,.03+j],[s*(.192+j),.071,.015+d],[s*(.227+d),.008,.052+j],
+      [s*(.19+j),-.076+d,.042+j],[s*(.222+d),-.137,.086+j],[s*.245,-.11+d,.064+j]],.008)
+   }
+  }
+  for(let i=0;i<4;i++){
+   const x=-.013*i
+   lock([[-.022,.192,-.158],[-.051+x,.141,-.172],[-.082+x,.077,-.171+.009*i],
+     [-.12+x,.064+.006*i,-.143+.012*i],[-.143+x,.103,-.131+.011*i]],.012)
   }
   packDetails(waves);head.userData.hair=[waves]
  }
