@@ -163,7 +163,7 @@ const numbers=await ev(`(()=>{
 })()`)
 console.log('RIG metrics',JSON.stringify(numbers))
 fs.writeFileSync(dir+'/measurements.json',JSON.stringify({simulation:numbers,views:counts},null,2))
-if(!process.env.BASE){
+if(!process.env.BASE&&!process.env.STILLS){
  fs.mkdirSync('frames',{recursive:true})
  await ev('resetHero();hero.p.z=9;jz=-.23')
  for(let i=0;i<68;i++){

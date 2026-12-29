@@ -137,28 +137,259 @@ const veerFinish=(()=>{
   alloy:make(0xffffff,brushed,.435,.43,.00073,true)}
 })()
 
-// Keep the hip and knee pivots, but model the boot around an articulated ankle.
-function veerLeg(body,s){
- const m=veerFinish
- const thigh=group(body,.153*s,1.305,.046*s),knee=group(thigh,0,-.625)
- const foot=group(knee,0,-.528)
- // Cloth tension follows the quadriceps, patella and calf.
- sculpt(thigh,m.pants,[
-  [-.666,.077,.082],[-.616,.093,.108,-.007],[-.564,.103,.117,-.009],
-  [-.526,.105,.113,-.006],[-.487,.112,.12,-.003],[-.452,.116,.122],
-  [-.365,.124,.13,-.004],[-.294,.131,.141,-.006],[-.21,.146,.158,-.006,.004*s],
-  [-.144,.15,.164,.002,.004*s],[-.06,.151,.171,.016],[.016,.144,.155,.013],
-  [.065,.124,.14,.006]],.04)
- sculpt(knee,m.boot,[[-.588,.078,.086],[-.52,.078,.076],[-.421,.084,.094],
-  [-.33,.09,.102,.006],[-.257,.101,.121,.016,.003*s],[-.187,.108,.129,.021,.004*s],
-  [-.12,.106,.12,.015],[-.057,.095,.103,.004],[.066,.085,.09]],.032)
- for(let y of [-.413,-.47])sculpt(knee,m.strap,[[y-.023,.089,.092],[y+.023,.092,.103]])
- sculpt(foot,m.boot,[[-.127,.091,.178,-.064],[-.112,.098,.189,-.066],[-.071,.096,.175,-.058],[-.046,.089,.158,-.037],[-.011,.083,.111,-.015],[.037,.082,.085],[.059,.078,.083]],.043)
- sculpt(foot,m.black,[[-.147,.089,.18,-.066],[-.132,.098,.192,-.066],[-.108,.098,.192,-.066]],.01)
- sculpt(foot,m.strap,[[-.102,.098,.116,-.149],[-.067,.094,.094,-.144],[-.041,.077,.075,-.133]])
- packDetails(knee);packDetails(foot)
- return {s,thigh,knee,foot}
-}
+// Solar regalia. All relief, weave and geometry generated locally on the playable rig.
+const sunDress=(()=>{
+ const finish=veerFinish
+ let mats
+ function fabrics(){
+  if(mats)return mats
+  const metal=mahaveerV10.materials(),gold=metal.goldTrim
+  const cloth=texture(512,512,(c,n)=>{
+   const rnd=seeded(2341),im=c.createImageData(n,n)
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const p=4*(j*n+i),a=i*TAU/n,b=j*TAU/n
+    const f=.81+.09*cos(10*a+sin(3*b))+.044*cos(21*a-2*b)+.12*rnd()+.046*((i+j)%2)
+    im.data.set([117*f,19*f,27*f,255],p)
+   }
+   c.putImageData(im,0,0)
+   for(let k=0;k<2;k++){
+    c.save();if(k){c.translate(0,n);c.scale(1,-1)}
+    const band=c.createLinearGradient(0,0,0,30)
+    ;['#623323','#edb762','#986030','#c9904a','#633418','#e8ae59'].forEach((col,i)=>band.addColorStop(i/5,col))
+    c.fillStyle=band;c.fillRect(0,0,n,30)
+    for(let x=0;x<n;x+=16){
+     c.beginPath();c.moveTo(x,14);c.lineTo(x+8,6);c.lineTo(x+16,14);c.lineTo(x+8,23);c.closePath()
+     c.strokeStyle='#713716';c.lineWidth=2;c.stroke()
+     c.fillStyle='#f4c271';c.beginPath();c.arc(x+8,14,2,0,TAU);c.fill()
+     c.fillRect(x,33,10,1);c.fillRect(x+4,36,3,3)
+    }
+    c.restore()
+   }
+  })
+  cloth.wrapS=T.RepeatWrapping;cloth.anisotropy=Math.min(r.capabilities.getMaxAnisotropy(),4)
+  const silk=new T.MeshStandardMaterial({map:cloth,roughness:.8,metalness:.022,side:T.DoubleSide})
+  const oxblood=finish.wrap.clone();oxblood.color.setHex(0x6c1520)
+  const leather=finish.boot.clone();leather.color.setHex(0x59372a)
+  mats={gold,metal,silk,oxblood,leather};return mats
+ }
+ // A continuous pair of pleated legs. Blend the gathers to the pelvis and
+ // the lower cuff to the calf. The soles and joint positions are unchanged.
+ function leg(body,chest,s){
+  const {silk,gold,leather}=fabrics()
+  const thigh=group(body,.153*s,1.305,.046*s),knee=group(thigh,0,-.625),foot=group(knee,0,-.528)
+  const bones=[chest,thigh,knee].map(j=>{const b=new T.Bone();j.add(b);return b})
+  const nx=40,ny=40,weights=[],indices=[]
+  const geo=grid(nx,ny,(u,v)=>{
+   const a=(u-.5)*TAU,outer=s*sin(a),fold=sin(PI*v)
+   const y=-.845+.984*v+(.061*outer-.018*cos(2*a))*(1-v)**4
+   const phase=TAU*(4.6*v+.54*outer+.31*cos(2*a)+.22*sin(3*a+v*4)-.16*cos(a))
+   const pleat=sin(phase)+.39*sin(2*phase+.8)
+   const q=.018*pleat*fold+.006*sin(a*8+v*4)+.004*sin(13*a-5*v)*fold
+   const girth=.113+.037*Math.pow(Math.max(0,fold),.62)+.029*v+.027*Math.exp(-(((v-.16)/.13)**2))
+   const w=girth+q-.032*Math.max(0,-outer)*fold
+   const hip=T.MathUtils.smoothstep(y,-.175,.035),shin=1-T.MathUtils.smoothstep(y,-.725,-.52)
+   indices.push(0,1,2,0);weights.push(hip,1-hip-shin,shin,0)
+   return [sin(a)*w,y,-cos(a)*(girth+q+.019*fold)-.046*s*hip,u,v]
+  })
+  geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4))
+  geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
+  const pants=new T.SkinnedMesh(geo,silk)
+  pants.frustumCulled=false;pants.castShadow=pants.receiveShadow=true
+  thigh.add(pants);body.updateMatrixWorld(true);pants.bind(new T.Skeleton(bones))
+  sculpt(knee,leather,[[-.588,.078,.086],[-.51,.083,.084],[-.42,.087,.097],[-.33,.09,.105,.006],[-.265,.103,.12,.015],[-.19,.107,.121,.017],[-.09,.093,.11,.006]],.028)
+  for(const [y,w,d,z] of [[-.485,.089,.094,0],[-.391,.094,.105,.003],[-.31,.103,.116,.011]]){
+   sculpt(knee,finish.strap,[[y-.015,w,d,z],[y+.015,w+.003,d+.002,z]])
+   for(let k of [-1,1])organic(knee,gold,k*w*.54,y,z-d*.86,.009,.009,.007)
+  }
+  sculpt(knee,gold,[[-.511,.088,.092],[-.499,.09,.096],[-.49,.087,.092]])
+  sculpt(foot,leather,[[-.127,.091,.178,-.064],[-.112,.098,.189,-.066],[-.071,.096,.175,-.058],[-.046,.089,.158,-.037],[-.011,.083,.111,-.015],[.037,.082,.085],[.059,.078,.083]],.035)
+  sculpt(foot,finish.black,[[-.147,.089,.18,-.066],[-.132,.098,.192,-.066],[-.108,.098,.192,-.066]],.01)
+  sculpt(foot,finish.strap,[[-.101,.098,.119,-.146],[-.067,.095,.096,-.142],[-.041,.079,.077,-.133]])
+  packDetails(knee);packDetails(foot)
+  return {s,thigh,knee,foot}
+ }
+ function cord(parent,mat,verts,radius,closed=false){
+  const path=new T.CatmullRomCurve3(verts.map(v=>new V(...v)),closed)
+  return piece(parent,mat,new T.TubeGeometry(path,Math.max(12,verts.length*2),radius,6,closed))
+ }
+ function ring(parent,mat,x,y,z,w,h,tube){
+  const ring=piece(parent,mat,new T.TorusGeometry(w,tube,6,28),x,y,z)
+  ring.scale.y=h/w
+  return ring
+ }
+ function jewels(chest,head,arms){
+  const {gold,metal}=fabrics()
+  // The upper rim bridges the two shells over the trapezius.
+  piece(chest,metal.bareSkin,grid(36,8,(u,v)=>{
+   const a=u*TAU, r=1-v
+   return [(.098+.18*r)*sin(a),.637+.123*v+.011*r*cos(a),-(.10+.064*r)*cos(a)]
+  }))
+  for(const dir of [-1,1]){
+   for(const side of [-1,1]){
+    const pts=[]
+    for(let i=0;i<=10;i++){
+     const a=i*PI/20
+     pts.push([.2*sin(a)*side,.692-.05*cos(a),dir*(.135+.042*cos(a))])
+    }
+    cord(chest,gold,pts,.008)
+   }
+  }
+  for(const s of [-1,1]){
+   piece(chest,metal.cuirass,grid(12,16,(u,v)=>{
+    const f=u-.5,a=v*PI
+    return [s*(.175+.105*f),.63+.092*sin(a)-.02*f,-.174*cos(a)*(1-.23*f),.36+u*.26,v*.45]
+   },s<0))
+   for(const x of [.126,.224]){
+    const pts=[]
+    for(let j=0;j<13;j++){
+     const a=j*PI/12
+     pts.push([s*x,.631+.094*sin(a)-.18*(x-.175),-.174*cos(a)*(1-2.18*(x-.175))])
+    }
+    cord(chest,gold,pts,.006)
+   }
+   // Drop earrings attach to the existing lobes, so facial poses stay intact.
+   const hoop=ring(head,gold,s*.195,-.103,-.021,.027,.037,.006)
+   hoop.rotation.y=-s*.54
+   organic(head,gold,s*.195,-.147,-.021,.009,.014,.009)
+   organic(head,gold,s*.195,-.083,-.021,.011,.011,.009)
+   const {shoulder,elbow}=arms[s<0?0:1]
+   function band(anchor,upper){
+    function point(a,v,add=0){
+     const outer=(.5+.5*s*sin(a))**9
+     const w=upper?.103-.005*v:.057+.028*v**1.55
+     const depth=upper?w+.022:w-.01*(1-v)
+     const y=upper?-.203+.058*v+.016*outer*(2*v-1):-.365+.167*v+.044*outer*v
+     return [sin(a)*(w+add)-(upper?.007*s:0),y,-cos(a)*(depth+add)-(upper?.005:0)]
+    }
+    piece(anchor,metal.cuirass,grid(32,8,(u,v)=>[...point(u*TAU,v),2*u,.24+v*.55]))
+    for(const v of [0,1])cord(anchor,gold,Array.from({length:30},(_,i)=>point(i*TAU/30,v,.002)),.005,true)
+    const [x,y,z]=point(s*PI/2,.52,.003)
+    const boss=ring(anchor,gold,x,y,z,upper?.03:.033,upper?.031:.047,.005)
+    boss.rotation.set(0,PI/2,s*(upper?.06:-.14),'ZYX')
+    organic(anchor,gold,x,y,z,.012,.026,.02)
+   }
+   band(shoulder,true);band(elbow,false)
+  }
+  const beads=[]
+  for(let j=0;j<36;j++){
+   const a=j*TAU/36,x=.138*sin(a),y=.738-.055*Math.max(0,cos(a))**2,z=-.148*cos(a)
+   beads.push([x,y,z]);organic(chest,gold,x,y,z,.012,.013,.011)
+  }
+  cord(chest,metal.goldDark,beads,.009,true)
+  ring(chest,gold,0,.682,-.159,.019,.02,.006)
+  // Twelve individually raised, edged rays surround a convex amber lens.
+  const sun=group(chest,0,.532,-.237)
+  sun.rotation.x=.08
+  for(let k=0;k<12;k++){
+   const a=k*TAU/12,length=k%2?.099:.126
+   const g=grid(6,9,(u,v)=>{
+    const h=.04+v*(length-.04),w=(u-.5)*.041*(1-v**1.5)
+    return [w+.005*sin(v*PI),h,.006*v-.017*(1-Math.abs(2*u-1))*(1-v),u,v]
+   })
+   piece(sun,gold,g).rotation.z=a
+  }
+  ring(sun,metal.goldDark,0,0,-.008,.054,.054,.008)
+  ring(sun,gold,0,0,-.016,.05,.05,.006)
+  organic(sun,metal.sunstone,0,0,-.012,.047,.047,.019)
+  packDetails(sun)
+ }
+ function waist(chest,legs){
+  const {gold,leather,oxblood,silk}=fabrics()
+  sculpt(chest,oxblood,[[-.133,.299,.188],[-.065,.32,.211],[.018,.301,.22],[.124,.257,.2],[.168,.243,.182]],.045)
+  for(const dir of [-1,1]){
+   piece(chest,silk,grid(48,10,(u,v)=>{
+    const a=u*TAU,y=.014+.161*v-.163*sin(a)**2+dir*.051*sin(a)
+    const w=.345-.046*v+.006*cos(v*PI*4)
+    return [sin(a)*w,y,-cos(a)*(w*.728),u*2,v*.58]
+   }))
+  }
+  sculpt(chest,leather,[[.068,.3,.235],[.079,.308,.244],[.149,.298,.228],[.157,.286,.222]])
+  for(let j=0;j<12;j++){
+   const a=(j+.5)*PI/6
+   organic(chest,gold,.304*sin(a),.113,-.24*cos(a),.009,.012,.009)
+  }
+  const loop=[[-.061,.075,-.247],[.061,.075,-.247],[.071,.086,-.247],[.071,.14,-.247],[.061,.151,-.247],[-.061,.151,-.247],[-.071,.14,-.247],[-.071,.086,-.247]]
+  cord(chest,gold,loop,.008,true)
+  cord(chest,gold,[[.07,.113,-.247],[.049,.113,-.259],[.011,.113,-.246]],.005)
+  // Pleated ends overlap down the centre. Their weight shifts onto the
+  // corresponding thigh below the belt so the sash follows the stride.
+  for(const side of [-1,1]){
+   const {thigh}=legs[side<0?0:1]
+   const bones=[chest,thigh].map(j=>{const b=new T.Bone();j.add(b);return b})
+   const idx=[],wt=[]
+   const geo=grid(16,22,(u,v)=>{
+    const w=T.MathUtils.smoothstep(v,.06,.94)
+    const x=(u-.5)*(.144+.06*v)+side*.041+.017*sin(v*4)
+    const z=side*(.248+.034*sin(PI*v)+.014*sin(4*u*PI+v*2)-.038*v)
+    idx.push(0,1,0,0);wt.push(1-w,w,0,0)
+    return [x,.072-v*(.71+side*.054)+v*.096*(u-.5),z,v*1.9,u]
+   },side<0)
+   geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(idx,4))
+   geo.setAttribute('skinWeight',new T.Float32BufferAttribute(wt,4))
+   const drape=new T.SkinnedMesh(geo,silk)
+   drape.castShadow=drape.receiveShadow=true;drape.frustumCulled=false
+   chest.add(drape);chest.parent.updateMatrixWorld(true);drape.bind(new T.Skeleton(bones))
+  }
+ }
+ function hair(head){
+  const rnd=seeded(38591)
+  const map=texture(128,128,(c,n)=>{
+   c.fillStyle='#19191f';c.fillRect(0,0,n,n)
+   for(let i=0;i<200;i++){
+    c.strokeStyle=['#35333b','#101014','#08080d','#24232b'][i%4]
+    const y=rnd()*n
+    c.beginPath();c.moveTo(0,y);c.bezierCurveTo(30,y+4,102,y-6,n,y);c.stroke()
+   }
+  })
+  map.wrapT=T.RepeatWrapping
+  const root=new T.MeshStandardMaterial({map,roughness:.55,metalness:.03})
+  organic(head,root,0,.12,.052,.188,.138,.177)
+  organic(head,root,0,-.01,.125,.183,.196,.094)
+  const waves=group(head)
+  function lock(points,radius){
+   const path=new T.CatmullRomCurve3(points.map(p=>new V(...p)))
+   const n=16,frames=path.computeFrenetFrames(n,false)
+   const g=grid(8,n,(u,v,i,j)=>{
+    const p=path.getPointAt(v),taper=(.65+.4*sin(PI*v))*(1-v**5)
+    p.addScaledVector(frames.normals[j],radius*taper*cos(TAU*u))
+    p.addScaledVector(frames.binormals[j],radius*taper*sin(TAU*u))
+    return [p.x,p.y,p.z,v,u]
+   },true)
+   piece(waves,root,g)
+  }
+  for(const s of [-1,1]){
+   // Side part with outward turns at the temples.
+   for(let j=0;j<9;j++){
+    const z=-.132+.035*j,k=.021*sin(j*1.5+s),top=.275-.051*((j-3)/5)**2+.025*sin(3*j+s)
+    lock([[-.032,.171,z],[s*.049-.017,top-.016,z-.04],[s*.143,top-.063+k,z-.02],
+     [s*(.185+k),.143,z+.018],[s*(.209-k),.092,z+.051],[s*(.229+k),.056+k,z+.067],
+     [s*(.233-k),.11,z+.053]],.034+rnd()*.009)
+   }
+   for(let j=0;j<6;j++){
+    const z=-.014+.037*j,k=rnd()*.034
+    lock([[s*.149,.18,z],[s*(.201+k),.089,z],[s*.194,.016+k,z+.032],
+     [s*(.216+k),-.067,z+.037],[s*.164,-.157-k,z+.055],[s*.219,-.169,z+.046],
+     [s*.228,-.133,z+.022]],.033)
+   }
+   lock([[-.032,.161,-.137],[s*.073,.2,-.151],[s*.142,.139,-.134],
+    [s*.18,.091,-.099],[s*.218,.13,-.089]],.029)
+   for(let i=0;i<5;i++){
+    const k=.013*i
+    lock([[-.035,.172,-.126+k],[s*.061-.017,.226+k*.4,-.165+k],[s*.136,.172+k,-.142],
+      [s*(.137+k),.112+k,-.131+k],[s*(.17+k),.078+k,-.112+k],[s*(.19+k),.105+k,-.119+k]],.016)
+   }
+  }
+  for(let j=0;j<16;j++){
+   const x=(j/15-.5)*.333,q=.033*sin(j*1.81),z=.255-.069*(x/.177)**2
+   lock([[x*.51,.218,.072],[x*.87,.189,z-.027],[x+q,.094,z+.012],
+    [x-q,.005,z],[x+q,-.091,z+.009],[x-q*.4,-.184+q,z-.013],
+    [x+q,-.227+q,z-.065],[x-.024,-.19+q,z-.1]],.038+rnd()*.012)
+  }
+  packDetails(waves);head.userData.hair=[waves]
+ }
+ return {leg,jewels,waist,hair}
+})()
+
 // Correct only the rendered soles. Root travel, attack sockets and animation
 // clocks are independent of this contact pass, including on the landing pose.
 const solePoint=new T.Vector3(),soleRotation=new T.Quaternion(),soleFlat=new T.Quaternion()
@@ -186,7 +417,7 @@ function fitBoots(h){
 }
 // ============================================================================
 // MAHAVEER v10 UPPER-BODY UPGRADE (Fitted Golden Cuirass + Realistic Bare Arms)
-// Preserves original face/head/hair/rig, red scarf, lower outfit & weapons.
+// Original face, rig and weapons with solar regalia.
 // ============================================================================
 const mahaveerV10 = (() => {
  let cache = null;
@@ -391,18 +622,10 @@ const mahaveerV10 = (() => {
    c.bezierCurveTo(cx + 88, 490, cx + 230, 452, cx + 385, 398);
   }, 5.5, 228, 36);
 
-  // 2. Radiating double diamond filigree framing the central sternum gem
-  for (const rScale of [1.0, 1.42]) {
-   engravePath(() => {
-    c.beginPath();
-    c.moveTo(cx, 345 - 92 * rScale);
-    c.lineTo(cx + 96 * rScale, 345);
-    c.lineTo(cx, 345 + 98 * rScale);
-    c.lineTo(cx - 96 * rScale, 345);
-    c.closePath();
-   }, rScale === 1 ? 6.5 : 4.2, 238, 30);
-  }
-
+  // Concentric repousse lines below the sun and at the spine.
+  for(const rad of [72,86])engravePath(()=>{
+   c.beginPath();c.ellipse(cx,301,rad*.59,rad,0,0,TAU)
+  },4,222,50)
   // 3. Symmetrical Indian Rajput scrollwork across pectorals, mid-abdomen, ribs & obliques
   for (const s of [-1, 1]) {
    swirlScroll(cx + s * 96, 248, s, 1.25);
@@ -496,7 +719,7 @@ const mahaveerV10 = (() => {
    ad[p + 2] = Math.max(0, Math.min(255, Math.round(cb + grain * 24)));
    ad[p + 3] = 255;
 
-   const rough = clamp01(0.84 - h * 0.66 + grain * 1.3);
+   const rough = clamp01(0.79 - h * 0.46 + grain * 1.3);
    const rv = Math.round(rough * 255);
    rd[p] = rd[p + 1] = rd[p + 2] = rv; rd[p + 3] = 255;
   }
@@ -682,19 +905,19 @@ const mahaveerV10 = (() => {
    color: 0xffffff,
    map: cuirassTex.map,
    normalMap: cuirassTex.normalMap,
-   normalScale: new T.Vector2(1.45, 1.45),
+   normalScale: new T.Vector2(.83, .83),
    roughnessMap: cuirassTex.roughnessMap,
    roughness: 1.0,
-   metalness: 0.86,
+   metalness: 0.58,
    envMap,
-   envMapIntensity: 1.28,
+   envMapIntensity: 1.08,
    side: T.DoubleSide
   });
 
   const goldTrim = new T.MeshStandardMaterial({
-   color: 0xe6b95c,
+   color: 0xefbb66,
    roughness: 0.24,
-   metalness: 0.90,
+   metalness: 0.69,
    envMap,
    envMapIntensity: 1.38,
    bumpMap: cuirassTex.roughnessMap,
@@ -711,16 +934,8 @@ const mahaveerV10 = (() => {
    side: T.DoubleSide
   });
 
-  const cyanGem = new T.MeshPhysicalMaterial({
-   color: 0x22dcff,
-   emissive: 0x10a8df,
-   emissiveIntensity: 0.72,
-   roughness: 0.08,
-   metalness: 0.12,
-   clearcoat: 1.0,
-   clearcoatRoughness: 0.05,
-   envMap,
-   envMapIntensity: 1.55
+  const sunstone=new T.MeshStandardMaterial({
+   color:0xffbf52,metalness:.4,roughness:.29,emissive:0xff9d16,emissiveIntensity:.62,envMap
   });
 
   // Bare skin (lightweight MeshStandardMaterial on mobile to prevent GPU heating; MeshPhysicalMaterial on desktop)
@@ -758,7 +973,7 @@ const mahaveerV10 = (() => {
   bareSkinArm.roughness = .92; bareSkinArm.metalness = 0;
   bareSkinArm.vertexColors = true;
 
-  cache = { envMap, cuirass, goldTrim, goldDark, cyanGem, bareSkin, bareSkinArm };
+  cache = { envMap, cuirass, goldTrim, goldDark, sunstone, bareSkin, bareSkinArm };
   return cache;
  }
 
@@ -818,7 +1033,7 @@ const mahaveerV10 = (() => {
   return Math.PI * 0.5 - 0.86 * cut + 0.10 * Math.sin(cut * Math.PI) * smooth(0.75, 1.0, v);
  }
 
- // Build the smooth sleeveless golden cuirass, exact-fit beveled rims, cyan diamond gem & bare torso underlayer
+ // Build the smooth sleeveless golden cuirass, exact-fit beveled rims, bare torso underlayer
  function buildCuirass(chest) {
   const m = materials();
 
@@ -834,7 +1049,7 @@ const mahaveerV10 = (() => {
      const a = (u - 0.5) * TAU;
      const [x, y, z] = torsoPointAngle(a, v, -0.005);
      const topPinch = smooth(0.84, 1.0, v);
-     const shoulderFlare = 0.028 * bell(v, 0.76, 0.14) * Math.abs(Math.sin(a));
+     const shoulderFlare = 0.035 * bell(v, 0.76, 0.14) * Math.abs(Math.sin(a));
      const xx = (x + Math.sign(x) * shoulderFlare) * (1 - 0.30 * topPinch);
      const zz = z * (1 - 0.22 * topPinch);
      const yy = y + 0.022 * topPinch;
@@ -951,56 +1166,6 @@ const mahaveerV10 = (() => {
   });
   piece(chest, m.goldTrim, pecTrimGeo);
 
-  // 4. Central Glowing Cyan Diamond Chest Gem & Multi-Tiered Sculpted Gold Bezel
-  const [gx, gy, gz] = torsoPointAngle(0, 0.655, 0.014);
-  const gemGroup = group(chest, gx, gy, gz - 0.004);
-  gemGroup.rotation.x = 0.07;
-
-  const bezelOuterGeo = form('gemBezelOuterV10', () => {
-   const shape = new T.Shape();
-   shape.moveTo(0, 0.076); shape.lineTo(0.056, 0); shape.lineTo(0, -0.080); shape.lineTo(-0.056, 0); shape.closePath();
-   const hole = new T.Path();
-   hole.moveTo(0, 0.052); hole.lineTo(0.038, 0); hole.lineTo(0, -0.054); hole.lineTo(-0.038, 0); hole.closePath();
-   shape.holes.push(hole);
-   return new T.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2 });
-  });
-  piece(gemGroup, m.goldTrim, bezelOuterGeo, 0, 0, -0.008);
-
-  const bezelInnerGeo = form('gemBezelInnerV10', () => {
-   const shape = new T.Shape();
-   shape.moveTo(0, 0.054); shape.lineTo(0.040, 0); shape.lineTo(0, -0.056); shape.lineTo(-0.040, 0); shape.closePath();
-   return new T.ExtrudeGeometry(shape, { depth: 0.008, bevelEnabled: false });
-  });
-  piece(gemGroup, m.goldDark, bezelInnerGeo, 0, 0, -0.003);
-
-  const crystalGeo = form('cyanDiamondCrystalV10', () => {
-   const w = 0.037, hTop = 0.052, hBot = 0.054, zBase = -0.005, zApex = -0.025;
-   const verts = [
-    0, 0, zApex,
-    0, hTop, zBase,
-    w, 0, zBase,
-    0, -hBot, zBase,
-    -w, 0, zBase,
-    0, hTop * 0.55, zApex * 0.72,
-    w * 0.55, 0, zApex * 0.72,
-    0, -hBot * 0.55, zApex * 0.72,
-    -w * 0.55, 0, zApex * 0.72
-   ];
-   const indices = [
-    0, 5, 6,  0, 6, 7,  0, 7, 8,  0, 8, 5,
-    5, 1, 2,  5, 2, 6,
-    6, 2, 3,  6, 3, 7,
-    7, 3, 4,  7, 4, 8,
-    8, 4, 1,  8, 1, 5
-   ];
-   const g = new T.BufferGeometry();
-   g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
-   g.setIndex(indices);
-   g.computeVertexNormals();
-   return g;
-  });
-  piece(gemGroup, m.cyanGem, crystalGeo);
-  packDetails(gemGroup);
  }
 
  // TRUE SINGLE-MESH CONTINUOUS SKINNED BARE ARM (deltoid -> bicep/tricep -> smooth elbow -> forearm -> wrist).
@@ -1009,7 +1174,7 @@ const mahaveerV10 = (() => {
   return form('mahaveerContinuousArmV17_' + s, () => {
    const xs = handheld ? 28 : 36, ys = handheld ? 38 : 48;
    const pos = [], uv = [], colors = [], skinIdx = [], skinWgt = [], idx = [];
-   const yTop = 0.118, yBot = -0.828; // seamless acromion/deltoid slope -> elbow (-0.399) -> smooth wrist-to-palm (-0.828)
+   const yTop = 0.132, yBot = -0.828; // seamless acromion/deltoid slope -> elbow (-0.399) -> smooth wrist-to-palm (-0.828)
 
    for (let j = 0; j <= ys; j++) {
     const v = j / ys; // 0 = top of deltoid slope, ~0.55 = elbow pivot (-0.399), 1 = wrist (-0.816)
@@ -1017,7 +1182,7 @@ const mahaveerV10 = (() => {
 
     // Wide clavicular origin, rounded outer cap, long deltoid insertion.
     const capScale = Math.sqrt(1 - Math.pow(Math.max(0,1-v/.14),2));
-    const cx = -s*(.104*(1-smooth(0,.208,v))+.009*bell(v,.32,.13));
+    const cx = -s*(.085*(1-smooth(0,.205,v))+.009*bell(v,.32,.13));
     const cz = -.006*bell(v,.28,.18)+.005*bell(v,.46,.086);
     const wLower = smooth(-.308,-.490,y);
     const wUpper = 1.0 - wLower;
@@ -1046,7 +1211,7 @@ const mahaveerV10 = (() => {
      // --- UPPER ARM ANATOMY (uY in 0..1) ---
      const upperMask = 1 - smooth(-0.35, -0.44, y);
      // 1. Deltoid (natural rounded athletic shoulder flowing seamlessly out of trapezius/chest)
-     const deltLat  = 0.026 * bell(uY, 0.227, 0.197) * Math.pow(lat, 1.15);
+     const deltLat  = 0.032 * bell(uY, 0.227, 0.197) * Math.pow(lat, 1.15);
      const deltAnt  = 0.027 * bell(uY, 0.25, 0.17) * Math.pow(ant, 1.35);
      const deltPost = 0.025 * bell(uY, 0.24, 0.17) * Math.pow(post, 1.30);
      const deltMed  = 0.049 * bell(uY, 0.18, 0.215) * Math.pow(med, 0.72);
@@ -1321,7 +1486,7 @@ const mahaveerV10 = (() => {
 
  // Build one continuous skinned bare arm with exact original joint coordinates:
  // shoulder(s*0.39, 0.571, 0) -> elbow(0, -0.399, 0) -> hand(0, -0.407, 0)
- // Places EXACTLY ONE thin golden kada on the LEFT wrist ONLY (s === -1).
+
  function buildBareArm(chest, s) {
   const m = materials();
   const shoulder = group(chest, s * 0.39, 0.571, 0);
@@ -1345,97 +1510,11 @@ const mahaveerV10 = (() => {
   chest.updateMatrixWorld(true);
   armMesh.bind(new T.Skeleton([bUpper,bLower,hand.userData.handRig.bones[0],clavicle]));
 
-  // EXACTLY ONE thin golden kada on LEFT wrist only (s === -1). Right wrist (s === +1) completely bare.
-  if (s === -1) {
-   const kadaGeo = form('mahaveerLeftKadaV10', () => {
-    const g = new T.TorusGeometry(0.054, 0.0082, 14, 36);
-    g.rotateX(Math.PI / 2);
-    g.scale(1.06, 1.0, 0.86);
-    g.computeVertexNormals();
-    return g;
-   });
-   const kada = piece(elbow, m.goldTrim, kadaGeo, 0, -0.362, 0);
-   kada.rotation.z = 0.04;
-   kada.name = 'MahaveerLeftWristKada';
-  }
-
   return { shoulder, elbow, hand };
  }
 
  return { materials, buildCuirass, buildBareArm, setAnatomicalHand };
 })();
-
-// Preserves lower-body leg armor, straps, hip guards, waist belt & sashEnd.
-// Replaces old upper-body blue-steel chest/shoulder/forearm armor with fitted golden cuirass.
-function regalia(chest,legs,right,left){
- const m=veerFinish,blue=0x567692,iron=0x344b62,brass=0xda9c50,shadow=0x202634,silver=0x91a5ad
- function fit(parent,build){
-  const pos=[],uv=[],colors=[],index=[],tint=new T.Color()
-  function sheet(nx,ny,color,point){
-   tint.setHex(color)
-   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-    const u=i/nx,v=j/ny
-    const wear=(1-.45*sin(v*PI))*(.89+.09*sin(i*24.3+j*19.7))
-    const light=.7+.49*wear
-    pos.push(...point(u,v));colors.push(tint.r*light,tint.g*light,tint.b*light);uv.push(u,v)
-    const b=pos.length/3-1
-    if(i&&j)index.push(b-nx-2,b-nx-1,b,b-nx-2,b,b-1)
-   }
-  }
-  function plate(color,fn){
-   for(const [a,b,c,d] of [[0,.054,brass,.004],[.054,.095,shadow,0],[.095,.96,color,.005],[.96,1,silver,0]]){
-    sheet(handheld?11:17,c===color?4:1,c,(u,v)=>fn(u,a+(b-a)*v,d+.003*sin(PI*v)))
-   }
-  }
-  build(plate,sheet)
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  g.setIndex(index);g.computeVertexNormals()
-  piece(parent,m.alloy,g)
- }
- // Preserve existing lower hip tassets below the waist belt
- fit(chest,(plate)=>{
-  for(const s of [-1,1])for(const face of [-1,1]){
-   for(let j=0;j<3;j++)plate(j===0?blue:iron,(u,v,d)=>{
-    const a=.72+u*1.74,r=.301+.027*j-.024*v+d
-    return [s*r*sin(a),.014-j*.082+.098*v-.04*sin(u*PI),face*.78*r*cos(a)]
-   })
-  }
- })
- // Fitted sculpted golden chest cuirass + cyan diamond gem (replaces old blue-steel torso)
- mahaveerV10.buildCuirass(chest)
- // Preserve existing lower-body leg greaves, knee guards & thigh/calf leather straps.
- // Shoulders, arms & hands remain completely bare (zero pauldrons, bracers or gloves).
- for(const {thigh,knee,s} of legs){
-  fit(knee,plate=>{
-   plate(iron,(u,v,d)=>{
-    const a=(u-.5)*2.69,r=.081+.045*v+.009*sin(v*PI)+d
-    return [r*sin(a),-.438+.377*v+.06*(1-cos(a)), -(r+.012+.022*(1-Math.abs(2*u-1)))*cos(a)]
-   })
-   plate(blue,(u,v,d)=>{
-    const a=(u-.5)*3.3
-    return [(.12+d)*sin(a),-.109+v*.171+.069*(v-.48)*cos(a),-(.137+d+.013*sin(PI*v))*cos(a)]
-   })
-  })
-  for(const [y,rx,rz] of [[-.207,.112,.137],[-.296,.103,.115]]){
-   sculpt(knee,m.strap,[[y,rx,rz,.014],[y+.032,rx+.002,rz+.004,.014]])
-  }
-  for(const y of [-.316,-.392])sculpt(thigh,m.strap,[[y,.134,.143],[y+.042,.136,.145]]).rotation.z=s*.097
-  organic(thigh,m.bronze,s*.064,-.305,-.14,.027,.026,.011)
-  packDetails(thigh);packDetails(knee)
- }
- // Preserve lower waist sash end & belt buckle
- const sash=piece(chest,m.trim,form('sashEnd',()=>grid(10,18,(u,v)=>{
-  const x=-.036+.121*(u-.5)-.102*v
-  return [x,.095-.433*v+.052*u,-.226-.037*sin(PI*v)-.018*sin(u*TAU*2)*v-.04*v,u,1-1.9*v]
- })))
- const buckle=piece(chest,m.bronze,cube,0,.123,-.236)
- buckle.scale.set(.155,.083,.026)
- const inset=piece(chest,m.boot,cube,0,.123,-.251)
- inset.scale.set(.121,.052,.014)
-}
 
 const cylinders={}
 const up=new T.Vector3(0,1,0),V=T.Vector3
@@ -1480,31 +1559,6 @@ for(let side of [-1,1]){let pts=[];for(let j=0;j<=24;j++){let a=j/24*Math.PI*2;p
  sword.name='MahaveerSilverSword';
  return sword;
 }
-// A narrow folded loop across the width gives each woven tail two faces
-// and rolled edges. Only the vertex buffer moves; topology/UVs are fixed.
-function stolePanel(chest,mat) {
- const cols=10,rows=25,geometry=new T.BufferGeometry()
- const pos=new T.BufferAttribute(new Float32Array(cols*rows*3),3)
- const section=[],uv=[],idx=[]
- for(let k=0;k<cols;k++){
-  const a=k*TAU/cols,edge=cos(a)
-  section.push({edge,depth:.011*sin(a)+.014*cos(PI*edge)})
- }
- for(let i=0;i<rows;i++)for(let k=0;k<cols;k++){
-  uv.push((1+section[k].edge)*.5,1-i/(rows-1))
-  if(!i)continue
-  const a=i*cols+k,b=i*cols+(k+1)%cols
-  idx.push(a-cols,b-cols,a,b-cols,b,a)
- }
- geometry.setAttribute('position',pos.setUsage(T.DynamicDrawUsage))
- geometry.setAttribute('normal',new T.BufferAttribute(new Float32Array(pos.array.length),3).setUsage(T.DynamicDrawUsage))
- geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
- geometry.setIndex(idx)
- const o=piece(chest,mat,geometry,0,0,0)
- o.frustumCulled=false;o.userData.section=section;o.castShadow=true
- return o
-}
-
 // One chest-local frame for both carriers. The padded backplate passes
 // under the gold shell at the ends, with bronze keepers at each crossing.
 function backHarness(chest,m){
@@ -1542,51 +1596,24 @@ function backHarness(chest,m){
 function createArk(){
  const root=group(scene),body=group(root),chest=group(body,0,1.34),head=makeHead(chest,0),legs=[],coat=[]
  const m=veerFinish
- const ink=0x111323,navy=0x102548,blue=0x125781,steel=0x667fa0,gold=0xeb9643,fire=0xe74019,cyan='#54faff',hair=0x162342
+ const steel=0x667fa0,gold=0xeb9643
  shadow(root,1.65)
- for(let s of [-1,1]){
-  const leg=veerLeg(body,s)
-  legs.push(leg)
-
-  const panel=piece(chest,m.brocade,new T.PlaneGeometry(1,1,12,19))
-  panel.frustumCulled=false
-  coat.push({mesh:panel,s})
- 
- }
+ for(const s of [-1,1])legs.push(sunDress.leg(body,chest,s))
  head.scale.set(.779,.805,.806)
- head.position.set(0,1.008,-.028)
- // Lower pelvic/waist dark indigo base only (upper torso replaced by fitted golden cuirass)
- sculpt(chest,m.indigo,[[-.122,.279,.162],[.04,.246,.164],[.137,.224,.154],[.165,.216,.151]],.038)
- // Gathered maroon waist wrap, visible between the belt and hip guards.
- for(let i=0;i<3;i++)sculpt(chest,m.wrap,[[.012+i*.068,.265,.194],[.04+i*.068,.273,.206],[.103+i*.068,.241,.182]],.048).rotation.z=-.094+.12*i
- sculpt(chest,m.strap,[[.086,.283,.218],[.166,.282,.219]])
- for(const s of [-1,1]){
-  const pouch=piece(chest,m.boot,cube,s*.281,.052,.044)
-  pouch.scale.set(.097,.157,.191);pouch.rotation.z=s*.13
-  const clasp=piece(chest,m.bronze,cube,s*.28,.067,-.061)
-  clasp.scale.set(.043,.038,.012)
- }
- // Handloom stole folds follow the collar rather than stacking into the jaw.
+ head.position.set(0,.961,-.032)
  piece(chest,m.neck,form('veerNeck',()=>grid(32,10,(u,v)=>{
-  const a=TAU*(u-.5),w=.094+.052*(1-v)**2
+  const a=TAU*(u-.5),w=.098+.073*(1-v)**3
   const ridge=.005*cos(4*a)*sin(PI*v)
   return [(w+ridge)*sin(a),.661+.278*v,-(.094+.031*(1-v)**2+ridge)*cos(a)]
  })))
- for(let i=0;i<3;i++){
-  const fold=piece(chest,i===0?m.trim:m.wrap,form('veerDrape'+i,()=>grid(44,7,(u,v)=>{
-   const a=TAU*u,r=.251-.037*i+.021*sin(PI*v)+.009*sin(8*a+3*v)-.026*v
-   const y=.645+i*.055+v*.094-.068*cos(a)+(.053-i*.034)*sin(a)+.014*sin(4*a-2*v)
-   return [r*sin(a),y,-(.96*r+.086*Math.max(cos(a),0))*cos(a),v,u*5]
-  })))
-  fold.rotation.y=i*.138
- }
- const tails=[stolePanel(chest,m.trim),stolePanel(chest,m.wrap)]
- // Continuous skinned bare arms & hands (exact original joint coordinates; single left-wrist kada)
+ const tails=[]
  const arm=s=>mahaveerV10.buildBareArm(chest,s)
  // Crossed back mounts follow the torso through turns, jumps and dodges.
  const {rack,swordMount,bowMount}=backHarness(chest,m)
  const right=arm(1),left=arm(-1),blade=group(swordMount)
- regalia(chest,legs,right,left)
+ mahaveerV10.buildCuirass(chest)
+ sunDress.jewels(chest,head,[left,right])
+ sunDress.waist(chest,legs)
  const tip=group(blade,.48*.405,(4.08+1.78)*.405,0)
  const trail=[ribbon(body,32,0x00a6ff,.64),ribbon(body,32,0xddffff,.98),ribbon(body,32,0x3bfff3,.94)]
  for(let mesh of trail)mesh.material.blending=T.AdditiveBlending
